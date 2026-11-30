@@ -13,9 +13,9 @@ import { isApiError } from "@/lib/api-client";
  * handing the concrete VPS id to the page body.
  */
 export function VpsGate({ children }: { children: (vpsId: string) => ReactNode }) {
-  const { vpsId, isLoading, isError, error } = useActiveVps();
+  const { vpsId, isResolving, hasBlockingError, error } = useActiveVps();
 
-  if (isLoading) {
+  if (isResolving) {
     return (
       <div className="grid gap-4 lg:grid-cols-2">
         <PanelSkeleton rows={4} />
@@ -24,7 +24,7 @@ export function VpsGate({ children }: { children: (vpsId: string) => ReactNode }
     );
   }
 
-  if (isError) {
+  if (hasBlockingError) {
     return (
       <ErrorState
         title="Could not load your servers"

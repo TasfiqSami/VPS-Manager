@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLogout, useSession } from "@/hooks/use-session";
-import { OPEN_COMMAND_PALETTE_EVENT } from "./command-palette";
+import { OPEN_COMMAND_PALETTE_EVENT } from "./command-palette-event";
 import { ThemeToggle } from "./theme-toggle";
 import { VpsSwitcher } from "./vps-switcher";
 

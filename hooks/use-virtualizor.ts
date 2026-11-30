@@ -60,7 +60,7 @@ export function useVpsList() {
 }
 
 export function useVpsInfo(vpsId: string | null) {
-  return useVpsQuery<VpsInfo>("info", vpsId, `/api/vps/${vpsId}`, { refetchInterval: 15_000 }, { refetchInterval: 15_000 });
+  return useVpsQuery<VpsInfo>("info", vpsId, `/api/vps/${vpsId}`, undefined, { refetchInterval: 15_000 });
 }
 
 export function useStats(vpsId: string | null) {
@@ -95,16 +95,17 @@ export function useIsos(vpsId: string | null) {
   return useVpsQuery<IsoInfo[]>("isos", vpsId, `/api/vps/${vpsId}/isos`);
 }
 
-export function useServices(vpsId: string | null) {
-  return useVpsQuery<ServiceInfo[]>("services", vpsId, `/api/vps/${vpsId}/services`, undefined, { refetchInterval: 15_000 });
+/** `refetchInterval` is the polling period in ms; summary widgets pass a longer one than detail pages. */
+export function useServices(vpsId: string | null, refetchInterval = 15_000) {
+  return useVpsQuery<ServiceInfo[]>("services", vpsId, `/api/vps/${vpsId}/services`, undefined, { refetchInterval });
 }
 
-export function useProcesses(vpsId: string | null) {
-  return useVpsQuery<ProcessInfo[]>("processes", vpsId, `/api/vps/${vpsId}/processes`, undefined, { refetchInterval: 15_000 });
+export function useProcesses(vpsId: string | null, refetchInterval = 15_000) {
+  return useVpsQuery<ProcessInfo[]>("processes", vpsId, `/api/vps/${vpsId}/processes`, undefined, { refetchInterval });
 }
 
-export function useTasks(vpsId: string | null) {
-  return useVpsQuery<TaskInfo[]>("tasks", vpsId, `/api/vps/${vpsId}/tasks`, undefined, { refetchInterval: 10_000 });
+export function useTasks(vpsId: string | null, refetchInterval = 10_000) {
+  return useVpsQuery<TaskInfo[]>("tasks", vpsId, `/api/vps/${vpsId}/tasks`, undefined, { refetchInterval });
 }
 
 export function useSshKeys() {

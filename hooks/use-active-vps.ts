@@ -35,6 +35,12 @@ export function useActiveVps() {
     isLoading: list.isLoading,
     isError: list.isError,
     error: list.error,
+    /**
+     * True only while there is no VPS id to work with yet. A remembered selection lets pages start their own
+     * data requests immediately while the VPS list validates it in the background.
+     */
+    isResolving: list.isLoading && !activeId,
+    hasBlockingError: list.isError && !activeId,
     setSelectedVpsId,
   };
 }

@@ -4,14 +4,16 @@ import { ListChecks, Layers, ServerCog, MemoryStick } from "lucide-react";
 
 import { MetricCard } from "@/components/ui/metric-card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useProcesses, useServices, useStats, useTasks } from "@/hooks/use-virtualizor";
+import { useProcesses, useServices, useStats, useTasks, useVpsInfo } from "@/hooks/use-virtualizor";
 import { formatMb } from "@/lib/utils";
 
 export function ExtendedStats({ vpsId }: { vpsId: string }) {
-  const processes = useProcesses(vpsId);
-  const services = useServices(vpsId);
-  const tasks = useTasks(vpsId);
+  // Summary tiles only need counts, so poll the heavy guest lists far less often than the detail pages do.
+  const processes = useProcesses(vpsId, 60_000);
+  const services = useServices(vpsId, 60_000);
+  const tasks = useTasks(vpsId, 15_000);
   const stats = useStats(vpsId);
+  const vpsInfo = useVpsInfo(vpsId);
 
   const loading = processes.isLoading && services.isLoading && tasks.isLoading;
   if (loading) {
@@ -28,7 +30,7 @@ export function ExtendedStats({ vpsId }: { vpsId: string }) {
   const runningServices = services.data?.filter((service) => service.running).length;
   const serviceCount = services.data?.length;
   const pendingTasks = tasks.data?.filter((task) => task.status === "pending" || task.status === "running").length;
-  const swapMb = stats.data?.ram?.swap;
+  const swapMb = stats.data?.ram?.swap ?? vpsInfo.data?.swapMb;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

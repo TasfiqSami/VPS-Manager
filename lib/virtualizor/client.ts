@@ -29,7 +29,25 @@ export interface VirtualizorRequestOptions {
   longRunning?: boolean;
   /** Override the configured VPS ID (`svs`). Pass `null` to omit. */
   vpsId?: string | null;
+  /**
+   * Opt-in short-lived cache for idempotent GET reads. Identical concurrent
+   * requests are always coalesced into one upstream call while this is set.
+   * Any successful or failed mutation clears the cache.
+   */
+  cacheTtlMs?: number;
 }
+
+export interface VirtualizorClientOptions {
+  /** Enable the opt-in read cache. Defaults to on, and off under `NODE_ENV=test`. */
+  readCache?: boolean;
+}
+
+interface CacheEntry {
+  value: VirtualizorClientResponse;
+  expiresAt: number;
+}
+
+const MAX_CACHE_ENTRIES = 200;
 
 export interface VirtualizorClientResponse {
   payload: UnknownRecord;
@@ -186,9 +204,44 @@ async function readBodyCapped(response: Response, maxBytes: number): Promise<str
 
 export class VirtualizorClient {
   private readonly config: VirtualizorConfig;
+  private readonly readCache: boolean;
+  private readonly cache = new Map<string, CacheEntry>();
+  private readonly inflight = new Map<string, Promise<VirtualizorClientResponse>>();
+  /** Bumped on every mutation so reads that started earlier cannot repopulate stale data. */
+  private generation = 0;
 
-  constructor(config: VirtualizorConfig) {
+  constructor(config: VirtualizorConfig, options: VirtualizorClientOptions = {}) {
     this.config = config;
+    this.readCache = options.readCache ?? process.env.NODE_ENV !== "test";
+  }
+
+  /** Drop every cached read (called after any mutation). */
+  clearCache(): void {
+    this.generation += 1;
+    this.cache.clear();
+    this.inflight.clear();
+  }
+
+  private cacheKey(options: VirtualizorRequestOptions): string {
+    const vpsId = options.vpsId === undefined ? this.config.vpsId : options.vpsId;
+    const query = Object.entries(options.query ?? {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(",") : String(value)}`)
+      .join("&");
+    return `${options.act}|${vpsId ?? ""}|${query}`;
+  }
+
+  private pruneCache(now: number): void {
+    if (this.cache.size <= MAX_CACHE_ENTRIES) return;
+    for (const [key, entry] of this.cache) {
+      if (entry.expiresAt <= now) this.cache.delete(key);
+    }
+    // Still oversized: drop the oldest entries (Map preserves insertion order).
+    while (this.cache.size > MAX_CACHE_ENTRIES) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cache.delete(oldest);
+    }
   }
 
   get connectionInfo(): { baseUrl: string; vpsId?: string; hasCredentials: boolean } {
@@ -204,6 +257,45 @@ export class VirtualizorClient {
   }
 
   async request(options: VirtualizorRequestOptions): Promise<VirtualizorClientResponse> {
+    const method = options.method ?? "GET";
+
+    if (method !== "GET") {
+      // Any mutation invalidates cached reads, whether or not it succeeds.
+      this.clearCache();
+      try {
+        return await this.execute(options);
+      } finally {
+        this.clearCache();
+      }
+    }
+
+    const ttl = options.cacheTtlMs ?? 0;
+    if (ttl <= 0 || !this.readCache) return this.execute(options);
+
+    const key = this.cacheKey(options);
+    const now = Date.now();
+    const hit = this.cache.get(key);
+    if (hit && hit.expiresAt > now) return hit.value;
+    const pending = this.inflight.get(key);
+    if (pending) return pending;
+
+    const generation = this.generation;
+    const promise = this.execute(options)
+      .then((value) => {
+        if (generation === this.generation) {
+          this.cache.set(key, { value, expiresAt: Date.now() + ttl });
+          this.pruneCache(Date.now());
+        }
+        return value;
+      })
+      .finally(() => {
+        if (this.inflight.get(key) === promise) this.inflight.delete(key);
+      });
+    this.inflight.set(key, promise);
+    return promise;
+  }
+
+  private async execute(options: VirtualizorRequestOptions): Promise<VirtualizorClientResponse> {
     const requestId = createRequestId();
     const method = options.method ?? "GET";
     const url = buildUrl(this.config, options);

@@ -11,11 +11,12 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Unavailable } from "@/components/ui/states";
-import { useStats } from "@/hooks/use-virtualizor";
+import { useStats, useVpsInfo } from "@/hooks/use-virtualizor";
 import { formatGb, formatMb, formatPercent } from "@/lib/utils";
 
 function MonitoringBody({ vpsId }: { vpsId: string }) {
   const { data, isLoading } = useStats(vpsId);
+  const { data: vps } = useVpsInfo(vpsId);
 
   const bandwidthPoints =
     data?.bandwidth?.monthlyUsage.map((point) => ({ label: point.date, value: point.value })) ?? [];
@@ -49,26 +50,50 @@ function MonitoringBody({ vpsId }: { vpsId: string }) {
             ) : (
               <KeyValueGrid className="grid-cols-1">
                 <KeyValue label="CPU">
-                  {data.cpu?.limit !== undefined ? `${data.cpu.limit} cores` : <Unavailable />}
+                  {data.cpu?.limit !== undefined ? (
+                    `${data.cpu.limit} cores`
+                  ) : vps?.cpuCores !== undefined ? (
+                    `${vps.cpuCores} cores`
+                  ) : (
+                    <Unavailable />
+                  )}
                 </KeyValue>
                 <KeyValue label="CPU manufacturer">
                   {data.cpu?.manufacturer ?? <Unavailable />}
                 </KeyValue>
                 <KeyValue label="Memory limit">
-                  {data.ram?.limit !== undefined ? formatMb(data.ram.limit, 0) : <Unavailable />}
+                  {data.ram?.limit !== undefined ? (
+                    formatMb(data.ram.limit, 0)
+                  ) : vps?.ramMb !== undefined ? (
+                    formatMb(vps.ramMb, 0)
+                  ) : (
+                    <Unavailable />
+                  )}
                 </KeyValue>
                 <KeyValue label="Guaranteed memory">
                   {data.ram?.guaranteed !== undefined ? formatMb(data.ram.guaranteed, 0) : <Unavailable />}
                 </KeyValue>
                 <KeyValue label="Swap">
-                  {data.ram?.swap !== undefined ? formatMb(data.ram.swap, 0) : <Unavailable />}
+                  {data.ram?.swap !== undefined ? (
+                    formatMb(data.ram.swap, 0)
+                  ) : vps?.swapMb !== undefined ? (
+                    formatMb(vps.swapMb, 0)
+                  ) : (
+                    <Unavailable />
+                  )}
                 </KeyValue>
                 <KeyValue label="Disk limit">
-                  {data.disk?.limit !== undefined
-                    ? data.disk.unit === "gb"
-                      ? formatGb(data.disk.limit, 1)
-                      : formatMb(data.disk.limit, 0)
-                    : <Unavailable />}
+                  {data.disk?.limit !== undefined ? (
+                    data.disk.unit === "gb" ? (
+                      formatGb(data.disk.limit, 1)
+                    ) : (
+                      formatMb(data.disk.limit, 0)
+                    )
+                  ) : vps?.diskGb !== undefined ? (
+                    formatGb(vps.diskGb, 1)
+                  ) : (
+                    <Unavailable />
+                  )}
                 </KeyValue>
                 <KeyValue label="Disk used">
                   {data.disk?.used !== undefined
@@ -113,14 +138,18 @@ function MonitoringBody({ vpsId }: { vpsId: string }) {
             <div className="rounded-card border border-border bg-surface-muted/40 px-4 py-3">
               <p className="text-2xs uppercase tracking-wide text-content-subtle">Limit</p>
               <p className="tabular mt-1 text-lg font-semibold text-content">
-                {data?.bandwidth?.limitGb !== undefined ? formatGb(data.bandwidth.limitGb, 1) : "Unavailable"}
+                {data?.bandwidth?.limitGb !== undefined
+                  ? formatGb(data.bandwidth.limitGb, 1)
+                  : vps?.bandwidthGb !== undefined
+                    ? formatGb(vps.bandwidthGb, 1)
+                    : "Unavailable"}
               </p>
             </div>
             <div className="rounded-card border border-border bg-surface-muted/40 px-4 py-3">
               <p className="text-2xs uppercase tracking-wide text-content-subtle">Inbound / Outbound</p>
               <p className="tabular mt-1 text-lg font-semibold text-content">
                 {data?.bandwidth?.inbound?.total !== undefined || data?.bandwidth?.outbound?.total !== undefined
-                  ? `${data?.bandwidth?.inbound?.total ?? 0} / ${data?.bandwidth?.outbound?.total ?? 0}`
+                  ? `${formatGb(data?.bandwidth?.inbound?.total ?? 0, 1)} / ${formatGb(data?.bandwidth?.outbound?.total ?? 0, 1)}`
                   : "Unavailable"}
               </p>
             </div>

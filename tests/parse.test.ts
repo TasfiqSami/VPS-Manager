@@ -245,6 +245,18 @@ describe("statistics mappers", () => {
     expect(bw.speedMbps).toBe(1000);
   });
 
+  it("derives used bandwidth from directional totals when no total is reported", () => {
+    const bw = parse.mapBandwidthStats({ bandwidth: { limit_gb: 100, in: { total: 1.5 }, out: { total: 2.5 } } });
+    expect(bw.usedGb).toBe(4);
+    expect(bw.percent).toBe(4);
+    expect(bw.usage.used).toBe(4);
+  });
+
+  it("prefers a reported total over the directional sum", () => {
+    const bw = parse.mapBandwidthStats({ bandwidth: { used_gb: 10, in: { total: 1 }, out: { total: 2 } } });
+    expect(bw.usedGb).toBe(10);
+  });
+
   it("maps array-based bandwidth series", () => {
     const bw = parse.mapBandwidthStats({
       bandwidth: { usage: [{ date: "2024-01-01", value: 5 }, { day: "2024-01-02", y: 6 }, { bad: true }] },

@@ -220,3 +220,73 @@ describe("long-running requests", () => {
     timeoutSpy.mockRestore();
   });
 });
+
+describe("VirtualizorClient read cache", () => {
+  const read = { act: "cpu", cacheTtlMs: 5_000 } as const;
+
+  it("coalesces concurrent identical reads into one upstream call", async () => {
+    const { calls } = installFetchMock(() => jsonResponse({ cpu: { limit: 2 } }));
+    const client = new VirtualizorClient(makeConfig(), { readCache: true });
+    const [first, second] = await Promise.all([client.request(read), client.request(read)]);
+    expect(calls).toHaveLength(1);
+    expect(first.payload).toEqual(second.payload);
+  });
+
+  it("serves repeat reads from cache until the ttl expires", async () => {
+    const { calls } = installFetchMock(() => jsonResponse({ cpu: { limit: 2 } }));
+    const client = new VirtualizorClient(makeConfig(), { readCache: true });
+    await client.request(read);
+    await client.request(read);
+    expect(calls).toHaveLength(1);
+
+    const realNow = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(realNow + 6_000);
+    await client.request(read);
+    expect(calls).toHaveLength(2);
+    nowSpy.mockRestore();
+  });
+
+  it("does not cache unless a ttl is requested or the cache is disabled", async () => {
+    const { calls } = installFetchMock(() => jsonResponse({ cpu: {} }));
+    const cached = new VirtualizorClient(makeConfig(), { readCache: true });
+    await cached.request({ act: "cpu" });
+    await cached.request({ act: "cpu" });
+    expect(calls).toHaveLength(2);
+
+    const disabled = new VirtualizorClient(makeConfig(), { readCache: false });
+    await disabled.request(read);
+    await disabled.request(read);
+    expect(calls).toHaveLength(4);
+  });
+
+  it("keys entries by act, vps and query", async () => {
+    const { calls } = installFetchMock(() => jsonResponse({ ok: 1 }));
+    const client = new VirtualizorClient(makeConfig({ vpsId: "1" }), { readCache: true });
+    await client.request({ ...read, query: { show: "a" } });
+    await client.request({ ...read, query: { show: "b" } });
+    await client.request({ ...read, vpsId: "2" });
+    await client.request({ act: "ram", cacheTtlMs: 5_000 });
+    expect(calls).toHaveLength(4);
+  });
+
+  it("clears the cache after a mutation", async () => {
+    const { calls } = installFetchMock(() => jsonResponse({ done: { msg: "ok" } }));
+    const client = new VirtualizorClient(makeConfig(), { readCache: true });
+    await client.request(read);
+    await client.request({ act: "restart", method: "POST", body: { do: 1 } });
+    await client.request(read);
+    expect(calls.map((call) => call.method ?? "GET")).toEqual(["GET", "POST", "GET"]);
+  });
+
+  it("does not cache failed reads", async () => {
+    let attempt = 0;
+    const { calls } = installFetchMock(() => {
+      attempt += 1;
+      return jsonResponse(attempt === 1 ? { error: "temporary failure" } : { cpu: { limit: 2 } });
+    });
+    const client = new VirtualizorClient(makeConfig(), { readCache: true });
+    await expect(client.request(read)).rejects.toBeInstanceOf(VirtualizorError);
+    await expect(client.request(read)).resolves.toMatchObject({ payload: { cpu: { limit: 2 } } });
+    expect(calls).toHaveLength(2);
+  });
+});

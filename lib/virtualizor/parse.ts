@@ -480,7 +480,16 @@ export function mapBandwidthStats(payload: UnknownRecord): BandwidthStats {
   const inboundRecord = asRecord(bandwidth.in);
   const outboundRecord = asRecord(bandwidth.out);
   const month = asRecord(payload.month) ?? asRecord(bandwidth.month);
-  const usedGb = pickNumber(bandwidth, ["used_gb"]) ?? pickNumber(bandwidth, ["used"]);
+  const inboundTotal = toNumber(inboundRecord?.total);
+  const outboundTotal = toNumber(outboundRecord?.total);
+  // Some panels report only the directional totals. Their sum is the monthly
+  // transfer, so derive "used" from them instead of showing Unavailable.
+  const usedGb =
+    pickNumber(bandwidth, ["used_gb"]) ??
+    pickNumber(bandwidth, ["used"]) ??
+    (inboundTotal !== undefined || outboundTotal !== undefined
+      ? (inboundTotal ?? 0) + (outboundTotal ?? 0)
+      : undefined);
   const limitGb = pickNumber(bandwidth, ["limit_gb"]) ?? pickNumber(bandwidth, ["limit"]);
   const freeGb = pickNumber(bandwidth, ["free_gb"]) ?? pickNumber(bandwidth, ["free"]);
   const percent = pickNumber(bandwidth, ["percent"]) ?? safePercent(usedGb, limitGb);

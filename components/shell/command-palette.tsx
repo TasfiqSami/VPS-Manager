@@ -9,7 +9,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useLogout } from "@/hooks/use-session";
 import { NAV_ITEMS } from "@/lib/navigation";
 
-export const OPEN_COMMAND_PALETTE_EVENT = "vantage:open-command-palette";
+import { OPEN_COMMAND_PALETTE_EVENT } from "./command-palette-event";
+
+export { OPEN_COMMAND_PALETTE_EVENT };
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);

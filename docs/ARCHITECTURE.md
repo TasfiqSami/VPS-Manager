@@ -119,6 +119,15 @@ No destructive action is ever probed. The report is exposed at
 
 - **Capability cache**: in-memory, keyed by `baseUrl` + last 4 chars of the API
   key, TTL from `VIRTUALIZOR_CAPABILITY_TTL_S` (default 300s).
+- **Upstream read cache**: per client instance, in memory. Read actions opt in
+  with `cacheTtlMs` (3-10s, see `TTL` in `lib/virtualizor/actions.ts`). Identical
+  concurrent reads are coalesced into a single Virtualizor call, so several
+  components, pages or browser tabs polling the same resource cost one upstream
+  request. Any mutation (success or failure) clears the whole cache, and a read
+  that started before a mutation never repopulates it. Failed reads are never
+  cached, and `vnc` (its GET has side effects) is deliberately excluded.
+  Disabled under `NODE_ENV=test` unless `new VirtualizorClient(config,
+  { readCache: true })` is used.
 - **Query cache**: TanStack Query. Query keys are per resource (e.g.
   `["vps", id, "stats"]`). Mutations declare `invalidateKeys` so dependent
   queries refetch after success.

@@ -6,7 +6,7 @@ import { KeyValueSection, ValueOrUnavailable } from "@/components/ui/key-value";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBackups } from "@/hooks/use-virtualizor";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, formatMb } from "@/lib/utils";
 import { rawString } from "@/lib/virtualizor/raw";
 import type { VpsInfo } from "@/lib/virtualizor/types";
 
@@ -53,9 +53,31 @@ export function SystemSummary({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId:
 
         <KeyValueSection title="Placement" columns={2}>
           <Field label="Hostname" value={vps.hostname} />
-          <Field label="Location" value={vps.location ?? rawString(raw, ["location", "region", "datacenter", "dc"])} />
+          <Field
+            label="Location"
+            value={vps.location ?? rawString(raw, ["location", "region", "country", "datacenter", "dc"])}
+          />
           <Field label="Node / server" value={rawString(raw, ["server", "node", "hostname_node", "servername"])} />
-          <Field label="Region" value={rawString(raw, ["region", "country"])} />
+          <Field label="Primary IP" value={vps.ips[0] ?? vps.ipv6[0]} />
+        </KeyValueSection>
+
+        <KeyValueSection title="Resources" columns={2}>
+          <Field
+            label="vCPU"
+            value={
+              vps.cpuCores !== undefined
+                ? `${vps.cpuCores}${vps.cpuLimit !== undefined ? ` · ${vps.cpuLimit}% cap` : ""}`
+                : undefined
+            }
+          />
+          <Field label="Memory" value={vps.ramMb !== undefined ? formatMb(vps.ramMb, 0) : undefined} />
+          <Field label="Burst memory" value={vps.burstMb !== undefined ? formatMb(vps.burstMb, 0) : undefined} />
+          <Field label="Swap" value={vps.swapMb !== undefined ? formatMb(vps.swapMb, 0) : undefined} />
+          <Field
+            label="Network speed"
+            value={vps.networkSpeedMbps !== undefined ? `${vps.networkSpeedMbps} Mbps` : undefined}
+          />
+          <Field label="I/O priority" value={vps.io !== undefined ? String(vps.io) : undefined} />
         </KeyValueSection>
 
         <KeyValueSection title="Lifecycle" columns={2}>
@@ -69,7 +91,7 @@ export function SystemSummary({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId:
             }
           />
           <Field label="Last backup" value={lastBackup?.createdAt ? formatDateTime(lastBackup.createdAt) : undefined} />
-          <Field label="Last snapshot" value={undefined} />
+          <Field label="Restore points" value={backups.data ? String(backups.data.length) : undefined} />
         </KeyValueSection>
       </PanelBody>
     </Panel>

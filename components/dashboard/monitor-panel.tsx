@@ -8,7 +8,7 @@ import { RadialGauge } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/states";
 import { useMonitor, useMonitorHistory } from "@/hooks/use-virtualizor";
-import { formatMb, formatPercent, formatRelativeTime } from "@/lib/utils";
+import { formatBytes, formatMb, formatPercent, formatRelativeTime } from "@/lib/utils";
 import type { MonitorSnapshot } from "@/lib/virtualizor/types";
 
 function seriesFromHistory(
@@ -68,6 +68,24 @@ export function MonitorPanel({ vpsId }: { vpsId: string }) {
             </p>
           </div>
         </div>
+
+        {snapshot?.netIn !== undefined || snapshot?.netOut !== undefined ? (
+          <div className="grid grid-cols-2 gap-3">
+            {(
+              [
+                ["Network in", snapshot?.netIn],
+                ["Network out", snapshot?.netOut],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="rounded-card border border-border bg-surface-muted/40 px-3 py-2">
+                <p className="text-2xs uppercase tracking-wide text-content-subtle">{label}</p>
+                <p className="tabular mt-0.5 text-sm font-medium text-content">
+                  {value === undefined ? "Unavailable" : formatBytes(value, 1)}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         <div className="space-y-4">
           <div>

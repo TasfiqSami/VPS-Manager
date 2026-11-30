@@ -44,6 +44,20 @@ import type {
  * Route handlers call these; the UI calls the routes.
  */
 
+/**
+ * Read-cache lifetimes (ms). Short enough that the UI's polling still feels
+ * live, long enough that several components/tabs asking for the same resource
+ * share one upstream call. Mutations clear the cache entirely.
+ */
+const TTL = {
+  stats: 5_000,
+  monitor: 3_000,
+  info: 5_000,
+  tasks: 4_000,
+  list: 10_000,
+  slow: 10_000,
+} as const;
+
 interface Context {
   client: VirtualizorClient;
   config: VirtualizorConfig;
@@ -94,26 +108,26 @@ function isFallbackEligible(error: unknown): boolean {
 
 export async function listVps(): Promise<VpsListItem[]> {
   const context = createContext();
-  const { payload } = await context.client.request({ act: "listvs", vpsId: null });
+  const { payload } = await context.client.request({ act: "listvs", vpsId: null, cacheTtlMs: TTL.list });
   return parse.mapVpsList(payload);
 }
 
 export async function getVpsInfo(vpsId?: string): Promise<VpsInfo> {
   const context = createContext(vpsId);
-  const options = { act: "vpsmanage", ...scoped(context) };
+  const options = { act: "vpsmanage", cacheTtlMs: TTL.info, ...scoped(context) };
   try {
     const { payload } = await context.client.request(options);
     return parse.mapVpsInfo(payload, context.vpsId);
   } catch (error) {
     if (!isFallbackEligible(error)) throw error;
-    const { payload } = await context.client.request({ act: "listvs", vpsId: null });
+    const { payload } = await context.client.request({ act: "listvs", vpsId: null, cacheTtlMs: TTL.list });
     return parse.mapVpsInfo(payload, context.vpsId);
   }
 }
 
 export async function getIps(vpsId?: string): Promise<IpInfo[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "ips", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "ips", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapIps(payload);
 }
 
@@ -142,19 +156,19 @@ export async function powerAction(action: PowerAction, vpsId?: string): Promise<
 
 export async function getCpuStats(vpsId?: string): Promise<CpuStats> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "cpu", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "cpu", cacheTtlMs: TTL.stats, ...scoped(context) });
   return parse.mapCpuStats(payload);
 }
 
 export async function getRamStats(vpsId?: string): Promise<RamStats> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "ram", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "ram", cacheTtlMs: TTL.stats, ...scoped(context) });
   return parse.mapRamStats(payload);
 }
 
 export async function getDiskStats(vpsId?: string): Promise<DiskStats> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "disk", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "disk", cacheTtlMs: TTL.stats, ...scoped(context) });
   return parse.mapDiskStats(payload);
 }
 
@@ -162,6 +176,7 @@ export async function getBandwidthStats(show?: string, vpsId?: string): Promise<
   const context = createContext(vpsId);
   const { payload } = await context.client.request({
     act: "bandwidth",
+    cacheTtlMs: TTL.stats,
     query: show ? { show } : undefined,
     ...scoped(context),
   });
@@ -170,13 +185,13 @@ export async function getBandwidthStats(show?: string, vpsId?: string): Promise<
 
 export async function getMonitor(vpsId?: string): Promise<MonitorSnapshot> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "monitor", longRunning: true, ...scoped(context) });
+  const { payload } = await context.client.request({ act: "monitor", longRunning: true, cacheTtlMs: TTL.monitor, ...scoped(context) });
   return parse.mapMonitorSnapshot(payload);
 }
 
 export async function getStatusLogs(vpsId?: string): Promise<MonitorSnapshot[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "statuslogs", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "statuslogs", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapStatusLogs(payload);
 }
 
@@ -275,7 +290,7 @@ export async function disableRescue(vpsId?: string): Promise<ActionSuccess> {
 
 export async function getReinstallOptions(vpsId?: string): Promise<ReinstallOption[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "ostemplate", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "ostemplate", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapReinstallOptions(payload);
 }
 
@@ -334,7 +349,7 @@ export async function changeRootPassword(newPassword: string, vpsId?: string): P
 
 export async function getFirewallPlans(vpsId?: string): Promise<FirewallPlan[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "firewallplan", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "firewallplan", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapFirewallPlans(payload);
 }
 
@@ -372,7 +387,7 @@ export async function deleteFirewallPlans(planIds: string[], vpsId?: string): Pr
 
 export async function getSshKeys(): Promise<SshKeyInfo[]> {
   const context = createContext();
-  const { payload } = await context.client.request({ act: "sshkeys", vpsId: null });
+  const { payload } = await context.client.request({ act: "sshkeys", vpsId: null, cacheTtlMs: TTL.slow });
   return parse.mapSshKeys(payload);
 }
 
@@ -428,7 +443,7 @@ export async function applySshKeys(keyIds: string[], vpsId?: string): Promise<Ac
 
 export async function getBackups(vpsId?: string): Promise<BackupInfo[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "backup2", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "backup2", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapBackups(payload);
 }
 
@@ -475,7 +490,7 @@ export async function deleteBackup(backupId: string, vpsId?: string): Promise<Ac
 
 export async function getIsos(vpsId?: string): Promise<IsoInfo[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "euiso", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "euiso", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapIsos(payload);
 }
 
@@ -508,7 +523,7 @@ export async function deleteIso(isoId: string, vpsId?: string): Promise<ActionSu
 
 export async function getServices(vpsId?: string): Promise<ServiceInfo[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "services", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "services", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapServices(payload);
 }
 
@@ -535,7 +550,7 @@ export async function manageService(
 
 export async function getProcesses(vpsId?: string): Promise<ProcessInfo[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "processes", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "processes", cacheTtlMs: TTL.slow, ...scoped(context) });
   return parse.mapProcesses(payload);
 }
 
@@ -557,7 +572,7 @@ export async function killProcesses(pids: string[], vpsId?: string): Promise<Act
 
 export async function getVolumes(): Promise<VolumeInfo[]> {
   const context = createContext();
-  const { payload } = await context.client.request({ act: "volume", vpsId: null });
+  const { payload } = await context.client.request({ act: "volume", vpsId: null, cacheTtlMs: TTL.slow });
   return parse.mapVolumes(payload);
 }
 
@@ -597,7 +612,7 @@ export async function deleteVolume(volumeId: string): Promise<ActionSuccess> {
 
 export async function getReverseDns(): Promise<ReverseDnsRecord[]> {
   const context = createContext();
-  const { payload } = await context.client.request({ act: "rdns", vpsId: null });
+  const { payload } = await context.client.request({ act: "rdns", vpsId: null, cacheTtlMs: TTL.slow });
   return parse.mapReverseDns(payload);
 }
 
@@ -629,7 +644,7 @@ export async function deleteReverseDns(recordId: string): Promise<ActionSuccess>
 
 export async function getDnsZones(): Promise<DnsZone[]> {
   const context = createContext();
-  const { payload } = await context.client.request({ act: "pdns", vpsId: null });
+  const { payload } = await context.client.request({ act: "pdns", vpsId: null, cacheTtlMs: TTL.slow });
   return parse.mapDnsZones(payload);
 }
 
@@ -638,6 +653,7 @@ export async function getZoneRecords(domainId: string): Promise<DnsRecord[]> {
   const { payload } = await context.client.request({
     act: "managezone",
     vpsId: null,
+    cacheTtlMs: TTL.slow,
     query: { domainid: domainId },
   });
   return parse.mapZoneRecords(payload);
@@ -711,7 +727,7 @@ export async function deleteDnsZone(zoneId: string): Promise<ActionSuccess> {
 
 export async function getApiKeys(): Promise<ApiKeyInfo[]> {
   const context = createContext();
-  const { payload } = await context.client.request({ act: "apikey", vpsId: null });
+  const { payload } = await context.client.request({ act: "apikey", vpsId: null, cacheTtlMs: TTL.slow });
   return parse.mapApiKeys(payload);
 }
 
@@ -734,6 +750,6 @@ export async function deleteApiKey(keyId: string): Promise<ActionSuccess> {
 
 export async function getTasks(vpsId?: string): Promise<TaskInfo[]> {
   const context = createContext(vpsId);
-  const { payload } = await context.client.request({ act: "ctasks", ...scoped(context) });
+  const { payload } = await context.client.request({ act: "ctasks", cacheTtlMs: TTL.tasks, ...scoped(context) });
   return parse.mapTasks(payload);
 }

@@ -31,8 +31,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/states";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useCapabilities, useStats, useVpsInfo, useVpsIps } from "@/hooks/use-virtualizor";
-import { formatGb, formatMb, formatPercent } from "@/lib/utils";
+import { useBackups, useCapabilities, useStats, useVpsInfo, useVpsIps } from "@/hooks/use-virtualizor";
+import { formatDateTime, formatGb, formatMb, formatPercent } from "@/lib/utils";
 import { rawString } from "@/lib/virtualizor/raw";
 import type { VpsInfo } from "@/lib/virtualizor/types";
 
@@ -72,7 +72,8 @@ function UnsupportedPowers({ acts }: { acts: { act: string; label: string }[] })
   );
 }
 
-function OverviewTab({ vps }: { vps: VpsInfo | undefined }) {
+function OverviewTab({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId: string }) {
+  const backups = useBackups(vpsId);
   if (!vps) return <Skeleton className="h-64 w-full rounded-card" />;
   const raw = vps.raw;
   return (
@@ -93,7 +94,7 @@ function OverviewTab({ vps }: { vps: VpsInfo | undefined }) {
             />
             <Field label="Status" value={<StatusPill tone={vps.status === "unknown" ? "unknown" : vps.status} label={vps.statusLabel} />} />
             <Field label="Hostname" value={vps.hostname} />
-            <Field label="Created" value={vps.createdAt ? vps.createdAt : undefined} />
+            <Field label="Created" value={vps.createdAt ? formatDateTime(vps.createdAt) : undefined} />
             <Field label="Uptime" value={rawString(raw, ["uptime", "uptime_text"])} />
           </KeyValueSection>
         </PanelBody>
@@ -107,7 +108,7 @@ function OverviewTab({ vps }: { vps: VpsInfo | undefined }) {
             <Field label="Datacenter" value={vps.location ?? rawString(raw, ["datacenter", "dc", "location"])} />
             <Field label="Virtualization" value={vps.virtualization} />
             <Field label="Last reboot" value={rawString(raw, ["last_reboot", "reboot_time"])} />
-            <Field label="Snapshots" value={undefined} />
+            <Field label="Restore points" value={backups.data ? String(backups.data.length) : undefined} />
           </KeyValueSection>
         </PanelBody>
       </Panel>
@@ -140,7 +141,7 @@ function PowerTab({ vpsId, vps }: { vpsId: string; vps: VpsInfo | undefined }) {
   );
 }
 
-function ComputeTab({ vpsId }: { vpsId: string }) {
+function ComputeTab({ vpsId, vps }: { vpsId: string; vps: VpsInfo | undefined }) {
   const stats = useStats(vpsId);
   if (stats.isLoading) return <Skeleton className="h-56 w-full rounded-card" />;
   const cpu = stats.data?.cpu;
@@ -151,13 +152,13 @@ function ComputeTab({ vpsId }: { vpsId: string }) {
         <PanelHeader title="CPU" icon={<Cpu className="h-4 w-4" />} />
         <PanelBody>
           <KeyValueSection title="Processor" columns={1}>
-            <Field label="vCPU cores" value={cpu?.limit !== undefined ? String(cpu.limit) : undefined} />
+            <Field
+              label="vCPU cores"
+              value={cpu?.limit !== undefined ? String(cpu.limit) : vps?.cpuCores !== undefined ? String(vps.cpuCores) : undefined}
+            />
+            <Field label="CPU cap" value={vps?.cpuLimit !== undefined ? `${vps.cpuLimit}%` : undefined} />
             <Field label="Usage" value={cpu?.percent !== undefined ? formatPercent(cpu.percent) : undefined} />
             <Field label="Manufacturer" value={cpu?.manufacturer} />
-            <Field label="CPU model" value={undefined} />
-            <Field label="CPU flags" value={undefined} />
-            <Field label="CPU pinning" value={undefined} />
-            <Field label="NUMA" value={undefined} />
           </KeyValueSection>
         </PanelBody>
       </Panel>
@@ -165,12 +166,30 @@ function ComputeTab({ vpsId }: { vpsId: string }) {
         <PanelHeader title="Memory" icon={<Cpu className="h-4 w-4" />} />
         <PanelBody>
           <KeyValueSection title="Allocation" columns={1}>
-            <Field label="RAM limit" value={ram?.limit !== undefined ? formatMb(ram.limit, 0) : undefined} />
+            <Field
+              label="RAM limit"
+              value={
+                ram?.limit !== undefined
+                  ? formatMb(ram.limit, 0)
+                  : vps?.ramMb !== undefined
+                    ? formatMb(vps.ramMb, 0)
+                    : undefined
+              }
+            />
             <Field label="Guaranteed" value={ram?.guaranteed !== undefined ? formatMb(ram.guaranteed, 0) : undefined} />
+            <Field label="Burst" value={vps?.burstMb !== undefined ? formatMb(vps.burstMb, 0) : undefined} />
             <Field label="Used" value={ram?.used !== undefined ? formatMb(ram.used, 0) : undefined} />
-            <Field label="Swap" value={ram?.swap !== undefined ? formatMb(ram.swap, 0) : undefined} />
+            <Field
+              label="Swap"
+              value={
+                ram?.swap !== undefined
+                  ? formatMb(ram.swap, 0)
+                  : vps?.swapMb !== undefined
+                    ? formatMb(vps.swapMb, 0)
+                    : undefined
+              }
+            />
             <Field label="Usage" value={ram?.percent !== undefined ? formatPercent(ram.percent) : undefined} />
-            <Field label="Ballooning" value={undefined} />
           </KeyValueSection>
         </PanelBody>
       </Panel>
@@ -226,15 +245,15 @@ function HardwareTab({ vpsId, vps }: { vpsId: string; vps: VpsInfo | undefined }
         </PanelBody>
       </Panel>
       <Panel className="xl:col-span-2">
-        <PanelHeader title="Virtual hardware & firmware" />
+        <PanelHeader title="Virtual hardware" />
         <PanelBody>
-          <KeyValueSection title="Firmware" columns={2}>
-            <Field label="BIOS / UEFI" value={undefined} />
-            <Field label="Machine type" value={undefined} />
-            <Field label="TPM" value={undefined} />
-            <Field label="Secure Boot" value={undefined} />
+          <KeyValueSection title="Platform" columns={2}>
             <Field label="Hypervisor" value={vps?.virtualization} />
-            <Field label="MAC address" value={undefined} />
+            <Field label="Network speed" value={vps?.networkSpeedMbps !== undefined ? `${vps.networkSpeedMbps} Mbps` : undefined} />
+            <Field label="I/O priority" value={vps?.io !== undefined ? String(vps.io) : undefined} />
+            <Field label="Disk" value={vps?.diskGb !== undefined ? formatGb(vps.diskGb, 1) : undefined} />
+            <Field label="IPv4 addresses" value={vps ? String(vps.ips.length) : undefined} />
+            <Field label="IPv6 addresses" value={vps ? String(vps.ipv6.length) : undefined} />
           </KeyValueSection>
         </PanelBody>
       </Panel>
@@ -254,8 +273,6 @@ function OsTab({ vpsId, vps }: { vpsId: string; vps: VpsInfo | undefined }) {
             <Field label="Version" value={rawString(raw, ["os_version", "version"])} />
             <Field label="Kernel" value={rawString(raw, ["kernel", "kernel_version"])} />
             <Field label="Architecture" value={rawString(raw, ["arch", "architecture"])} />
-            <Field label="Guest agent" value={undefined} />
-            <Field label="Update status" value={undefined} />
           </KeyValueSection>
         </PanelBody>
       </Panel>
@@ -329,9 +346,9 @@ function VpsBody({ vpsId }: { vpsId: string }) {
           <TabsTrigger value="rescue">Rescue</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview"><OverviewTab vps={vps} /></TabsContent>
+        <TabsContent value="overview"><OverviewTab vps={vps} vpsId={vpsId} /></TabsContent>
         <TabsContent value="power"><PowerTab vpsId={vpsId} vps={vps} /></TabsContent>
-        <TabsContent value="compute"><ComputeTab vpsId={vpsId} /></TabsContent>
+        <TabsContent value="compute"><ComputeTab vpsId={vpsId} vps={vps} /></TabsContent>
         <TabsContent value="hardware"><HardwareTab vpsId={vpsId} vps={vps} /></TabsContent>
         <TabsContent value="os"><OsTab vpsId={vpsId} vps={vps} /></TabsContent>
         <TabsContent value="access"><AccessTab vpsId={vpsId} /></TabsContent>

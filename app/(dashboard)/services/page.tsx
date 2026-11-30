@@ -17,6 +17,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApiMutation, useProcesses, useServices } from "@/hooks/use-virtualizor";
 import { apiFetch, isApiError } from "@/lib/api-client";
+import { formatBytes } from "@/lib/utils";
 import type { ActionSuccess, ProcessInfo } from "@/lib/virtualizor/types";
 
 type ServiceAction = "start" | "stop" | "restart";
@@ -95,6 +96,7 @@ function ServicesTab({ vpsId }: { vpsId: string }) {
                       <p className="text-2xs text-content-subtle">
                         {service.running ? "Running" : "Stopped"}
                         {service.pid !== undefined ? ` · PID ${service.pid}` : ""}
+                        {service.autostart ? " · Autostart" : ""}
                       </p>
                     </div>
                   </div>
@@ -337,12 +339,19 @@ function ProcessRow({
         )}
       </td>
       <td className="px-3 py-3">
-        {process.memoryPercent === undefined ? (
+        {process.memoryPercent === undefined && process.memoryKb === undefined ? (
           <span className="text-content-disabled">—</span>
         ) : (
-          <div className="w-24">
-            <span className="tabular text-xs text-content-muted">{process.memoryPercent.toFixed(1)}%</span>
-            <Meter value={process.memoryPercent} className="mt-1" />
+          <div className="min-w-24">
+            <span className="tabular text-xs text-content-muted">
+              {[
+                process.memoryPercent !== undefined ? `${process.memoryPercent.toFixed(1)}%` : undefined,
+                process.memoryKb !== undefined ? formatBytes(process.memoryKb * 1024, 1) : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {process.memoryPercent !== undefined ? <Meter value={process.memoryPercent} className="mt-1" /> : null}
           </div>
         )}
       </td>
