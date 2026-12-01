@@ -414,9 +414,9 @@ export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
     pickNumber(flat, ["bandwidth", "bandwidth_limit"]) ?? usageLimit(merged, "bandwidth", ["limit_gb", "limit"]);
   if (bandwidthGb !== undefined) result.bandwidthGb = bandwidthGb;
   const networkSpeedMbps = pickNumber(flat, ["network_speed", "netspeed", "mbps"]);
-  if (networkSpeedMbps !== undefined) result.networkSpeedMbps = networkSpeedMbps;
+  if (networkSpeedMbps !== undefined && networkSpeedMbps > 0) result.networkSpeedMbps = networkSpeedMbps;
   const io = pickNumber(flat, ["io", "io_limit"]);
-  if (io !== undefined) result.io = io;
+  if (io !== undefined && io > 0) result.io = io;
   if (vncRaw !== undefined) result.vncEnabled = toBoolean(vncRaw);
   const createdAt = toIsoString(
     pick(merged, ["time", "created", "creation_date", "ctime", "date"]) ??
@@ -424,6 +424,39 @@ export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
   );
   if (createdAt) result.createdAt = createdAt;
   return result;
+}
+
+/**
+ * `vpsmanage` carries identity only on many panels; the sizing lives in the `monitor`
+ * response (`cpu.cpu.limit`, `ram.limit`, `disk.disk.limit_gb`, `virt`, `vps_create_date`).
+ * Fill whatever the VPS record is missing from it. Existing values are never replaced.
+ */
+export function enrichVpsInfoFromMonitor(info: VpsInfo, payload: UnknownRecord): VpsInfo {
+  const out: VpsInfo = { ...info };
+  const positive = (value: number | undefined): number | undefined => (value !== undefined && value > 0 ? value : undefined);
+
+  const cpu = asRecord(asRecord(payload.cpu)?.cpu) ?? asRecord(payload.cpu);
+  const cores = positive(pickNumber(cpu, ["limit"]));
+  if (out.cpuCores === undefined && cores !== undefined) out.cpuCores = cores;
+
+  const ram = asRecord(payload.ram);
+  const ramMb = positive(pickNumber(ram, ["limit"]));
+  if (out.ramMb === undefined && ramMb !== undefined) out.ramMb = ramMb;
+  const swapMb = positive(pickNumber(ram, ["swap"]));
+  if (out.swapMb === undefined && swapMb !== undefined) out.swapMb = swapMb;
+
+  const disk = asRecord(asRecord(payload.disk)?.disk) ?? asRecord(payload.disk);
+  const diskGb = positive(pickNumber(disk, ["limit_gb"]));
+  if (out.diskGb === undefined && diskGb !== undefined) out.diskGb = diskGb;
+
+  const virt = pickString(payload, ["virt"]);
+  if (out.virtualization === undefined && virt) out.virtualization = virt;
+
+  if (out.createdAt === undefined) {
+    const created = toIsoString(pick(payload, ["vps_create_date"]));
+    if (created) out.createdAt = created;
+  }
+  return out;
 }
 
 export function mapVpsListItem(record: UnknownRecord): VpsListItem {
@@ -1040,21 +1073,24 @@ function normalizeTaskStatus(raw: string | undefined): { status: TaskStatus; lab
 }
 
 export function mapTasks(payload: UnknownRecord): TaskInfo[] {
-  const tasks = asArray(payload.tasks ?? payload.ctasks ?? payload.act_tasks);
+  // Panels return tasks either as an array or as an object keyed by task id (`_6062`).
+  const tasks = normalizeCollection(payload.tasks ?? payload.ctasks ?? payload.act_tasks, ["actid", "taskid"]);
   return tasks.flatMap((entry, index) => {
     const record = asRecord(entry) ?? {};
     if (Object.keys(record).length === 0) return [];
-    const { status, label } = normalizeTaskStatus(pickString(record, ["status", "state"]));
+    const { status, label } = normalizeTaskStatus(
+      pickString(record, ["status_txt", "task_status_bucket", "state"]) ?? pickString(record, ["status"]),
+    );
     const task: TaskInfo = {
-      id: pickString(record, ["taskid", "id"]) ?? String(index),
+      id: (pickString(record, ["actid", "taskid", "id"]) ?? String(index)).replace(/^_/, ""),
       status,
       statusLabel: label,
     };
-    const action = pickString(record, ["act", "action", "task"]);
+    const action = pickString(record, ["action", "act", "task"]);
     if (action) task.action = action;
-    const progress = pickNumber(record, ["progress", "percent"]);
+    const progress = pickNumber(record, ["progress_pct", "progress", "percent"]);
     if (progress !== undefined) task.progress = progress;
-    const createdAt = toIsoString(pick(record, ["time", "created"]));
+    const createdAt = toIsoString(pick(record, ["started_epoch", "time", "created"]));
     if (createdAt) task.createdAt = createdAt;
     const message = pickString(record, ["msg", "message"]);
     if (message) task.message = message;

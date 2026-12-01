@@ -562,3 +562,32 @@ describe("mapVpsInfo nested fields", () => {
     expect(parse.mapTasks({ tasks: [{}, { taskid: "9", status: "1" }] }).map((t) => t.id)).toEqual(["9"]);
   });
 });
+
+describe("real panel shapes", () => {
+  it("reads identity from vpsmanage and sizing from monitor", () => {
+    const base = parse.mapVpsInfo(
+      { vpsid: 871, title: "v", info: { hostname: "sami", status: 1, uptime: false, os: { name: "ubuntu-24.04-x86_64" } } },
+      "871",
+    );
+    expect(base.hostname).toBe("sami");
+    expect(base.os).toBe("ubuntu-24.04-x86_64");
+    const info = parse.enrichVpsInfoFromMonitor(base, {
+      cpu: { cpu: { limit: 4 } },
+      ram: { limit: 8192, swap: 2048 },
+      disk: { disk: { limit_gb: 85 } },
+      virt: "kvm",
+      vps_create_date: "2025-03-01 10:00:00",
+    });
+    expect(info).toMatchObject({ cpuCores: 4, ramMb: 8192, swapMb: 2048, diskGb: 85, virtualization: "kvm" });
+    expect(info.createdAt).toBeTruthy();
+    expect(info.hostname).toBe("sami");
+  });
+
+  it("maps tasks keyed by id", () => {
+    const tasks = parse.mapTasks({
+      tasks: { _6062: { actid: "6062", action: "stop_vps", status_txt: "Completed", progress_pct: 100, started_epoch: 1796000000 } },
+    });
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ id: "6062", action: "stop_vps", progress: 100, status: "completed" });
+  });
+});

@@ -2,7 +2,6 @@ import "server-only";
 
 import { loadVirtualizorConfig, type VirtualizorConfig } from "./config";
 import { extractSuccessMessage, getVirtualizorClient, type VirtualizorClient } from "./client";
-import { logger } from "../api/logger";
 import { VirtualizorError } from "./errors";
 import * as parse from "./parse";
 import type {
@@ -113,47 +112,31 @@ export async function listVps(): Promise<VpsListItem[]> {
   return parse.mapVpsList(payload);
 }
 
-/** Key paths and value types only (never values), so the real panel shape can be diagnosed safely. */
-function describeShape(value: unknown, prefix = "", depth = 0, out: string[] = []): string[] {
-  if (out.length >= 120) return out;
-  if (Array.isArray(value)) {
-    out.push(`${prefix || "$"}:array(${value.length})`);
-    if (value[0] !== undefined && depth < 4) describeShape(value[0], `${prefix}[]`, depth + 1, out);
-    return out;
-  }
-  if (value && typeof value === "object") {
-    if (depth >= 4) {
-      out.push(`${prefix}:object`);
-      return out;
-    }
-    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-      describeShape(nested, prefix ? `${prefix}.${key}` : key, depth + 1, out);
-    }
-    return out;
-  }
-  out.push(`${prefix}:${value === null ? "null" : typeof value}`);
-  return out;
-}
-
-let lastShapeLogAt = 0;
-function logShape(act: string, payload: unknown): void {
-  const now = Date.now();
-  if (now - lastShapeLogAt < 60_000) return;
-  lastShapeLogAt = now;
-  logger.warn("virtualizor.payload_shape", { action: act, shape: describeShape(payload).join(" ") });
-}
-
 export async function getVpsInfo(vpsId?: string): Promise<VpsInfo> {
   const context = createContext(vpsId);
   const options = { act: "vpsmanage", cacheTtlMs: TTL.info, ...scoped(context) };
   try {
     const { payload } = await context.client.request(options);
-    logShape("vpsmanage", payload);
-    return parse.mapVpsInfo(payload, context.vpsId);
+    return enrichWithMonitor(context, parse.mapVpsInfo(payload, context.vpsId));
   } catch (error) {
     if (!isFallbackEligible(error)) throw error;
     const { payload } = await context.client.request({ act: "listvs", vpsId: null, cacheTtlMs: TTL.list });
-    return parse.mapVpsInfo(payload, context.vpsId);
+    return enrichWithMonitor(context, parse.mapVpsInfo(payload, context.vpsId));
+  }
+}
+
+/** Sizing (cores, RAM, swap, disk, creation date) is reported by `monitor`, not `vpsmanage`. */
+async function enrichWithMonitor(context: Context, info: VpsInfo): Promise<VpsInfo> {
+  try {
+    const { payload } = await context.client.request({
+      act: "monitor",
+      longRunning: true,
+      cacheTtlMs: TTL.monitor,
+      ...scoped(context),
+    });
+    return parse.enrichVpsInfoFromMonitor(info, payload);
+  } catch {
+    return info;
   }
 }
 
@@ -833,22 +816,4 @@ export async function getTasks(vpsId?: string): Promise<TaskInfo[]> {
   const context = createContext(vpsId);
   const { payload } = await context.client.request({ act: "ctasks", cacheTtlMs: TTL.tasks, ...scoped(context) });
   return parse.mapTasks(payload);
-}
-
-/**
- * Diagnostic: the structure (key paths and value types, never values) of the panel's
- * responses for the read acts that feed the dashboard.
- */
-export async function getPayloadShapes(vpsId?: string): Promise<Record<string, string[] | string>> {
-  const context = createContext(vpsId);
-  const out: Record<string, string[] | string> = {};
-  for (const act of ["vpsmanage", "services", "processes", "ctasks", "monitor"]) {
-    try {
-      const { payload } = await context.client.request({ act, longRunning: true, ...scoped(context) });
-      out[act] = describeShape(payload);
-    } catch (error) {
-      out[act] = `error: ${error instanceof Error ? error.message.slice(0, 120) : "unknown"}`;
-    }
-  }
-  return out;
 }
