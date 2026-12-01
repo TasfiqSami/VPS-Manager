@@ -19,6 +19,16 @@ export class ApiError extends Error {
   }
 }
 
+/** Permanent failures (not signed in, not allowed, not found) that retrying cannot fix. */
+export function isPermanentApiError(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404);
+}
+
+/** True when the panel refused the request, e.g. a feature that is not enabled for this VPS. */
+export function isForbiddenError(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.code === "VIRTUALIZOR_FORBIDDEN");
+}
+
 interface ErrorEnvelope {
   success: false;
   error: { code: string; message: string; requestId?: string };

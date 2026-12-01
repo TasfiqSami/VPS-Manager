@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { useState, type ReactNode } from "react";
 
 import { VpsProvider } from "@/hooks/use-vps";
+import { isPermanentApiError } from "@/lib/api-client";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -12,7 +13,8 @@ export function Providers({ children }: { children: ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            retry: 1,
+            // One retry for transient failures; never retry errors that cannot succeed (e.g. feature not allowed).
+            retry: (failureCount, error) => failureCount < 1 && !isPermanentApiError(error),
             staleTime: 15_000,
             refetchOnWindowFocus: false,
             gcTime: 5 * 60_000,

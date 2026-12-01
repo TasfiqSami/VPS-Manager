@@ -32,6 +32,7 @@ import { EmptyState } from "@/components/ui/states";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useBackups, useCapabilities, useStats, useVpsInfo, useVpsIps } from "@/hooks/use-virtualizor";
+import { isForbiddenError } from "@/lib/api-client";
 import { formatDateTime, formatGb, formatMb, formatPercent } from "@/lib/utils";
 import { rawString } from "@/lib/virtualizor/raw";
 import type { VpsInfo } from "@/lib/virtualizor/types";
@@ -108,7 +109,16 @@ function OverviewTab({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId: string }
             <Field label="Datacenter" value={vps.location ?? rawString(raw, ["datacenter", "dc", "location"])} />
             <Field label="Virtualization" value={vps.virtualization} />
             <Field label="Last reboot" value={rawString(raw, ["last_reboot", "reboot_time"])} />
-            <Field label="Restore points" value={backups.data ? String(backups.data.length) : undefined} />
+            <Field
+              label="Restore points"
+              value={
+                backups.isError && isForbiddenError(backups.error)
+                  ? "Not enabled for this VPS"
+                  : backups.data
+                    ? String(backups.data.length)
+                    : undefined
+              }
+            />
           </KeyValueSection>
         </PanelBody>
       </Panel>

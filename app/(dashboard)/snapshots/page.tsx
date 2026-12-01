@@ -12,7 +12,7 @@ import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApiMutation, useBackups, useCapabilities } from "@/hooks/use-virtualizor";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, isForbiddenError } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/utils";
 import type { ActionSuccess, BackupInfo } from "@/lib/virtualizor/types";
 
@@ -88,7 +88,7 @@ function RestorePoints({ vpsId }: { vpsId: string }) {
         getRowId={(row) => row.id}
         loading={query.isLoading}
         error={query.isError ? query.error : undefined}
-        errorTitle="Restore points unavailable"
+        errorTitle={isForbiddenError(query.error) ? "Backups are not enabled for this VPS" : "Restore points unavailable"}
         onRetry={() => query.refetch()}
         searchPlaceholder="Search restore points…"
         emptyTitle="No restore points"

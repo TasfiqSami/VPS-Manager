@@ -32,7 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApiMutation, useBackups, useIsos, useVolumes } from "@/hooks/use-virtualizor";
-import { apiFetch, isApiError } from "@/lib/api-client";
+import { apiFetch, isApiError, isForbiddenError } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/utils";
 import type { ActionSuccess, BackupInfo, IsoInfo, VolumeInfo } from "@/lib/virtualizor/types";
 
@@ -288,9 +288,9 @@ function BackupsTab({ vpsId }: { vpsId: string }) {
             </div>
           ) : query.isError ? (
             <ErrorState
-              title="Backups unavailable"
+              title={isForbiddenError(query.error) ? "Backups are not enabled for this VPS" : "Backups unavailable"}
               description={isApiError(query.error) ? query.error.message : undefined}
-              onRetry={() => query.refetch()}
+              onRetry={isForbiddenError(query.error) ? undefined : () => query.refetch()}
             />
           ) : (query.data?.length ?? 0) === 0 ? (
             <EmptyState

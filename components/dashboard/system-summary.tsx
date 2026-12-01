@@ -6,6 +6,7 @@ import { KeyValueSection, ValueOrUnavailable } from "@/components/ui/key-value";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBackups } from "@/hooks/use-virtualizor";
+import { isForbiddenError } from "@/lib/api-client";
 import { formatDateTime, formatMb } from "@/lib/utils";
 import { rawString } from "@/lib/virtualizor/raw";
 import type { VpsInfo } from "@/lib/virtualizor/types";
@@ -22,6 +23,7 @@ function Field({ label, value }: { label: string; value: string | undefined }) {
 export function SystemSummary({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId: string }) {
   const backups = useBackups(vpsId);
   const lastBackup = backups.data?.[0];
+  const backupsDisabled = backups.isError && isForbiddenError(backups.error);
 
   if (!vps) {
     return (
@@ -90,8 +92,14 @@ export function SystemSummary({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId:
                 : undefined
             }
           />
-          <Field label="Last backup" value={lastBackup?.createdAt ? formatDateTime(lastBackup.createdAt) : undefined} />
-          <Field label="Restore points" value={backups.data ? String(backups.data.length) : undefined} />
+          <Field
+            label="Last backup"
+            value={backupsDisabled ? "Not enabled for this VPS" : lastBackup?.createdAt ? formatDateTime(lastBackup.createdAt) : undefined}
+          />
+          <Field
+            label="Restore points"
+            value={backupsDisabled ? "Not enabled for this VPS" : backups.data ? String(backups.data.length) : undefined}
+          />
         </KeyValueSection>
       </PanelBody>
     </Panel>
