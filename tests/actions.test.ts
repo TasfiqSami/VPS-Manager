@@ -111,6 +111,27 @@ describe("read actions", () => {
     expect(await actions.getStatusLogs()).toHaveLength(1);
   });
 
+  it("fills the live monitor from stats when the monitor response has no resource fields", async () => {
+    installDefaultFetch({ monitor: { something: "else" } });
+    expect(await actions.getMonitor()).toMatchObject({
+      cpuPercent: 50,
+      ramMb: 512,
+      ramPercent: 50,
+      diskMb: 5120,
+      diskPercent: 50,
+    });
+  });
+
+  it("still serves the live monitor when the monitor action itself fails", async () => {
+    installDefaultFetch({}, ["monitor"]);
+    expect(await actions.getMonitor()).toMatchObject({ cpuPercent: 50, ramMb: 512 });
+  });
+
+  it("reports the real error when no monitor source returns data", async () => {
+    installDefaultFetch({}, ["monitor", "cpu", "ram", "disk"]);
+    await expect(actions.getMonitor()).rejects.toBeDefined();
+  });
+
   it("isolates stats bundle failures per resource", async () => {
     installDefaultFetch({}, ["ram"]);
     const bundle = await actions.getStatsBundle();

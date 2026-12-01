@@ -1,6 +1,7 @@
 "use client";
 
 import { Activity } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { AreaSparkline, type ChartPoint } from "@/components/ui/charts";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -24,16 +25,43 @@ function seriesFromHistory(
   return points.slice(-48);
 }
 
+const LIVE_BUFFER_SIZE = 48;
+
+/** Rolling buffer of live samples, used as the history when the panel exposes none of its own. */
+function useLiveBuffer(snapshot: MonitorSnapshot | undefined, vpsId: string): MonitorSnapshot[] {
+  const [samples, setSamples] = useState<MonitorSnapshot[]>([]);
+  const lastKey = useRef<string>("");
+
+  useEffect(() => {
+    setSamples([]);
+    lastKey.current = "";
+  }, [vpsId]);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const key = `${vpsId}:${snapshot.capturedAt}`;
+    if (key === lastKey.current) return;
+    lastKey.current = key;
+    setSamples((previous) => [...previous, snapshot].slice(-LIVE_BUFFER_SIZE));
+  }, [snapshot, vpsId]);
+
+  return samples;
+}
+
 export function MonitorPanel({ vpsId }: { vpsId: string }) {
   const monitor = useMonitor(vpsId);
   const history = useMonitorHistory(vpsId);
+  const liveBuffer = useLiveBuffer(monitor.data, vpsId);
 
   const snapshot = monitor.data;
   const cpuPercent = snapshot?.cpuPercent;
   const ramPercent = snapshot?.ramPercent;
   const diskPercent = snapshot?.diskPercent;
-  const cpuSeries = seriesFromHistory(history.data, "cpuPercent");
-  const ramSeries = seriesFromHistory(history.data, "ramPercent");
+  const panelCpu = seriesFromHistory(history.data, "cpuPercent");
+  const panelRam = seriesFromHistory(history.data, "ramPercent");
+  // Prefer the panel's own history; otherwise chart what this session has observed so far.
+  const cpuSeries = panelCpu.length >= 2 ? panelCpu : seriesFromHistory(liveBuffer, "cpuPercent");
+  const ramSeries = panelRam.length >= 2 ? panelRam : seriesFromHistory(liveBuffer, "ramPercent");
 
   return (
     <Panel>
@@ -99,7 +127,7 @@ export function MonitorPanel({ vpsId }: { vpsId: string }) {
               <AreaSparkline points={cpuSeries} tone="primary" showGrid />
             ) : (
               <p className="rounded-card border border-border bg-surface-muted/40 px-3 py-4 text-xs text-content-subtle">
-                Historical samples are not exposed by this panel. Live values remain available above.
+                Historical samples are not exposed by this panel. A graph appears here as live samples arrive.
               </p>
             )}
           </div>
@@ -115,7 +143,7 @@ export function MonitorPanel({ vpsId }: { vpsId: string }) {
               <AreaSparkline points={ramSeries} tone="info" showGrid />
             ) : (
               <p className="rounded-card border border-border bg-surface-muted/40 px-3 py-4 text-xs text-content-subtle">
-                Historical samples are not exposed by this panel.
+                Historical samples are not exposed by this panel. A graph appears here as live samples arrive.
               </p>
             )}
           </div>
@@ -124,7 +152,11 @@ export function MonitorPanel({ vpsId }: { vpsId: string }) {
         {monitor.isError ? (
           <EmptyState
             title="Live monitor unavailable"
-            description="This Virtualizor build does not expose the monitor endpoint for this VPS."
+            description={
+              monitor.error instanceof Error
+                ? monitor.error.message
+                : "This Virtualizor build does not expose the monitor endpoint for this VPS."
+            }
           />
         ) : null}
       </PanelBody>
