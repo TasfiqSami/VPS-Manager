@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CapabilityNotice } from "@/components/ui/capability-notice";
 import { ConsoleFrame } from "@/components/ui/console-frame";
 import { CopyButton } from "@/components/ui/copy-button";
-import { KeyValueSection, ValueOrUnavailable } from "@/components/ui/key-value";
+import { KeyValueSection } from "@/components/ui/key-value";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Select } from "@/components/ui/input";
@@ -21,11 +21,12 @@ import { useLocalPreference } from "@/hooks/use-local-preference";
 import { useCapabilities, useVnc } from "@/hooks/use-virtualizor";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
+  if (children === null || children === undefined || children === "" || children === false) return null;
   return (
     <div className="flex items-center justify-between gap-4 py-2">
       <span className="text-xs text-content-subtle">{label}</span>
       <span className="min-w-0 text-right text-sm font-medium text-content">
-        <ValueOrUnavailable value={children} />
+        {children}
       </span>
     </div>
   );
@@ -49,7 +50,7 @@ function SessionInfo({ vpsId }: { vpsId: string }) {
           <Skeleton className="h-24 w-full" />
         ) : (
           <KeyValueSection title="Session" columns={1}>
-            <Field label="Protocol">{vnc.data?.available ? "VNC (RFB)" : "Unavailable"}</Field>
+            <Field label="Protocol">{vnc.data?.available ? "VNC (RFB)" : "Not connected"}</Field>
             <Field label="Host">{vnc.data?.host}</Field>
             <Field label="Port">{vnc.data?.port}</Field>
             <Field label="Password">

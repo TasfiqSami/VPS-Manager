@@ -345,6 +345,16 @@ function withNestedScalars(record: UnknownRecord, maxDepth = 3): UnknownRecord {
   return out;
 }
 
+/** Template names look like `ubuntu-24.04-x86_64`; pull the version and architecture out. */
+export function parseOsTemplate(name: string): { version?: string; architecture?: string } {
+  const arch = /(?:^|[-_ ])(x86_64|amd64|x64|arm64|aarch64|i[3-6]86)(?:$|[-_ ])/i.exec(name)?.[1];
+  const version = /(?:^|[-_ ])(\d+(?:\.\d+){0,2})(?:$|[-_ ])/.exec(name)?.[1];
+  const out: { version?: string; architecture?: string } = {};
+  if (version) out.version = version;
+  if (arch) out.architecture = arch.toLowerCase();
+  return out;
+}
+
 export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
   const record = selectVpsRecord(payload, vpsId);
   if (!record) {
@@ -390,7 +400,12 @@ export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
   if (hostname) result.hostname = hostname;
   const os = pickString(flat, ["os_name", "os", "os_template", "distro", "osname", "template"]) ??
     pickString(asRecord(merged.os), ["name", "label", "distro"]);
-  if (os) result.os = os;
+  if (os) {
+    result.os = os;
+    const parsed = parseOsTemplate(os);
+    if (parsed.version) result.osVersion = parsed.version;
+    if (parsed.architecture) result.architecture = parsed.architecture;
+  }
   const virtualization = pickString(flat, ["virt", "virtualization", "vtype"]);
   if (virtualization) result.virtualization = virtualization;
   const location = pickString(flat, ["location", "server_location", "region", "country", "datacenter"]);

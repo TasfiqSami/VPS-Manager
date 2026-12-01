@@ -15,6 +15,8 @@ export interface VpsInfo {
   status: VpsStatus;
   statusLabel: string;
   os?: string;
+  osVersion?: string;
+  architecture?: string;
   virtualization?: string;
   location?: string;
   ips: string[];

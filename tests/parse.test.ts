@@ -591,3 +591,11 @@ describe("real panel shapes", () => {
     expect(tasks[0]).toMatchObject({ id: "6062", action: "stop_vps", progress: 100, status: "completed" });
   });
 });
+
+describe("parseOsTemplate", () => {
+  it("extracts version and architecture from template names", () => {
+    expect(parse.parseOsTemplate("ubuntu-24.04-x86_64")).toEqual({ version: "24.04", architecture: "x86_64" });
+    expect(parse.parseOsTemplate("debian-12-arm64")).toEqual({ version: "12", architecture: "arm64" });
+    expect(parse.parseOsTemplate("freebsd")).toEqual({});
+  });
+});

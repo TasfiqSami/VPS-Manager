@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryO
 import { toast } from "sonner";
 
 import { apiFetch, isApiError } from "@/lib/api-client";
+import type { IpGeo } from "@/lib/geo/types";
 import type {
   ApiKeyInfo,
   AuditResponse,
@@ -61,6 +62,14 @@ export function useVpsList() {
 
 export function useVpsInfo(vpsId: string | null) {
   return useVpsQuery<VpsInfo>("info", vpsId, `/api/vps/${vpsId}`, undefined, { refetchInterval: 15_000 });
+}
+
+/** Region / ISP / ASN of the primary IP from a third-party lookup. Static data, so cached for an hour. */
+export function useVpsGeo(vpsId: string | null) {
+  return useVpsQuery<{ geo: IpGeo | null }>("geo", vpsId, `/api/vps/${vpsId}/geo`, {
+    staleTime: 60 * 60_000,
+    retry: false,
+  });
 }
 
 export function useStats(vpsId: string | null) {

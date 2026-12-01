@@ -5,14 +5,14 @@ import { Boxes, Cpu, Globe, HardDrive, Server, Waves } from "lucide-react";
 import { ScopePanel } from "@/components/platform/scope-panel";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
-import { KeyValue, KeyValueSection, ValueOrUnavailable } from "@/components/ui/key-value";
+import { KeyValueSection, OptionalKeyValue } from "@/components/ui/key-value";
 import { MetricCard } from "@/components/ui/metric-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useActiveVps } from "@/hooks/use-active-vps";
 import { useResourceUsage } from "@/hooks/use-resource-usage";
-import { useCapabilities, useVpsList } from "@/hooks/use-virtualizor";
+import { useCapabilities, useVpsGeo, useVpsList } from "@/hooks/use-virtualizor";
 import { capabilityLabel } from "@/lib/capability-catalog";
 import { formatGb, formatMb, formatRelativeTime } from "@/lib/utils";
 import type { VpsListItem, VpsStatus } from "@/lib/virtualizor/types";
@@ -78,6 +78,7 @@ function FleetOverview() {
 function CapacityPanel() {
   const { vpsId } = useActiveVps();
   const { stats, info, cpu: cpuUsage, ram: ramUsage, disk: diskUsage } = useResourceUsage(vpsId);
+  const geo = useVpsGeo(vpsId).data?.geo;
 
   if (!vpsId) {
     return <ScopePanel title="Capacity" items={["Select a server to inspect its allocated capacity"]} />;
@@ -117,14 +118,24 @@ function CapacityPanel() {
       </div>
 
       <KeyValueSection title="Allocation" description="Live values from the Virtualizor API">
-        <KeyValue label="Virtualization"><ValueOrUnavailable value={info.data?.virtualization} /></KeyValue>
-        <KeyValue label="Location"><ValueOrUnavailable value={info.data?.location} /></KeyValue>
-        <KeyValue label="Bandwidth"><ValueOrUnavailable value={info.data?.bandwidthGb !== undefined ? `${info.data.bandwidthGb} GB` : undefined} /></KeyValue>
-        <KeyValue label="Network speed"><ValueOrUnavailable value={info.data?.networkSpeedMbps !== undefined ? `${info.data.networkSpeedMbps} Mbps` : undefined} /></KeyValue>
-        <KeyValue label="Swap"><ValueOrUnavailable value={info.data?.swapMb !== undefined ? formatMb(info.data.swapMb, 0) : undefined} /></KeyValue>
-        <KeyValue label="I/O priority"><ValueOrUnavailable value={info.data?.io} /></KeyValue>
-        <KeyValue label="Created"><ValueOrUnavailable value={info.data?.createdAt ? formatRelativeTime(new Date(info.data.createdAt)) : undefined} /></KeyValue>
-        <KeyValue label="Rescue mode"><ValueOrUnavailable value={info.data ? (info.data.rescue ? "Enabled" : "Disabled") : undefined} /></KeyValue>
+        <OptionalKeyValue label="Virtualization" value={info.data?.virtualization} />
+        <OptionalKeyValue
+          label="Location"
+          value={[geo?.city, geo?.country].filter(Boolean).join(", ") || info.data?.location}
+        />
+        <OptionalKeyValue label="Datacenter / ISP" value={geo?.isp ?? geo?.org} />
+        <OptionalKeyValue label="Bandwidth" value={info.data?.bandwidthGb !== undefined ? `${info.data.bandwidthGb} GB` : undefined} />
+        <OptionalKeyValue
+          label="Network speed"
+          value={info.data?.networkSpeedMbps !== undefined ? `${info.data.networkSpeedMbps} Mbps` : undefined}
+        />
+        <OptionalKeyValue label="Swap" value={info.data?.swapMb !== undefined ? formatMb(info.data.swapMb, 0) : undefined} />
+        <OptionalKeyValue label="I/O priority" value={info.data?.io} />
+        <OptionalKeyValue
+          label="Created"
+          value={info.data?.createdAt ? formatRelativeTime(new Date(info.data.createdAt)) : undefined}
+        />
+        <OptionalKeyValue label="Rescue mode" value={info.data ? (info.data.rescue ? "Enabled" : "Disabled") : undefined} />
       </KeyValueSection>
 
       <PartialMetricFailures errors={stats.data?.errors} />

@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useHealth, useVpsInfo } from "@/hooks/use-virtualizor";
+import { useHealth, useVpsGeo, useVpsInfo } from "@/hooks/use-virtualizor";
 
 const JUMP_LINKS = [
   { href: "/vps", title: "VPS control", description: "Compute, hardware and OS", icon: Terminal },
@@ -92,6 +92,7 @@ function JumpWidget() {
 
 function OverviewBody({ vpsId }: { vpsId: string }) {
   const { data: vps, isLoading } = useVpsInfo(vpsId);
+  const geo = useVpsGeo(vpsId).data?.geo;
 
   return (
     <div className="space-y-6">
@@ -110,7 +111,7 @@ function OverviewBody({ vpsId }: { vpsId: string }) {
                 <Skeleton className="h-4 w-72" />
               </div>
             ) : (
-              <VpsIdentity vps={vps} />
+              <VpsIdentity vps={vps} geo={geo} />
             )}
           </div>
           <div className="shrink-0">

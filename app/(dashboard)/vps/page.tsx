@@ -24,25 +24,26 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CapabilityNotice, capabilityState } from "@/components/ui/capability-notice";
 import { CopyButton } from "@/components/ui/copy-button";
-import { KeyValueSection, ValueOrUnavailable } from "@/components/ui/key-value";
+import { KeyValueSection } from "@/components/ui/key-value";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/states";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useBackups, useCapabilities, useStats, useVpsInfo, useVpsIps } from "@/hooks/use-virtualizor";
+import { useBackups, useCapabilities, useStats, useVpsGeo, useVpsInfo, useVpsIps } from "@/hooks/use-virtualizor";
 import { isForbiddenError } from "@/lib/api-client";
 import { formatDateTime, formatGb, formatMb, formatPercent } from "@/lib/utils";
-import { rawString } from "@/lib/virtualizor/raw";
 import type { VpsInfo } from "@/lib/virtualizor/types";
 
+/** A row that is only rendered when the panel actually reported a value. */
 function Field({ label, value }: { label: string; value: ReactNode }) {
+  if (value === null || value === undefined || value === "" || value === false) return null;
   return (
     <div className="flex items-center justify-between gap-4 py-2">
       <span className="text-xs text-content-subtle">{label}</span>
       <span className="min-w-0 truncate text-right text-sm font-medium text-content">
-        <ValueOrUnavailable value={value} />
+        {value}
       </span>
     </div>
   );
@@ -75,8 +76,10 @@ function UnsupportedPowers({ acts }: { acts: { act: string; label: string }[] })
 
 function OverviewTab({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId: string }) {
   const backups = useBackups(vpsId);
+  const geoQuery = useVpsGeo(vpsId);
   if (!vps) return <Skeleton className="h-64 w-full rounded-card" />;
-  const raw = vps.raw;
+  const geo = geoQuery.data?.geo ?? undefined;
+  const place = [geo?.city, geo?.region].filter(Boolean).join(", ");
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <Panel>
@@ -96,7 +99,7 @@ function OverviewTab({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId: string }
             <Field label="Status" value={<StatusPill tone={vps.status === "unknown" ? "unknown" : vps.status} label={vps.statusLabel} />} />
             <Field label="Hostname" value={vps.hostname} />
             <Field label="Created" value={vps.createdAt ? formatDateTime(vps.createdAt) : undefined} />
-            <Field label="Uptime" value={rawString(raw, ["uptime", "uptime_text"])} />
+            <Field label="Primary IP" value={vps.ips[0] ?? vps.ipv6[0]} />
           </KeyValueSection>
         </PanelBody>
       </Panel>
@@ -104,11 +107,12 @@ function OverviewTab({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId: string }
         <PanelHeader title="Placement & type" icon={<Boxes className="h-4 w-4" />} />
         <PanelBody>
           <KeyValueSection title="Host" columns={1}>
-            <Field label="Host / node" value={rawString(raw, ["server", "node", "servername", "hostname_node"])} />
-            <Field label="Region" value={rawString(raw, ["region", "country"])} />
-            <Field label="Datacenter" value={vps.location ?? rawString(raw, ["datacenter", "dc", "location"])} />
+            <Field label="Country" value={geo?.country ? `${geo.flag ?? ""} ${geo.country}`.trim() : undefined} />
+            <Field label="Region" value={place || undefined} />
+            <Field label="Datacenter / ISP" value={geo?.isp ?? geo?.org} />
+            <Field label="Network (ASN)" value={geo?.asn !== undefined ? `AS${geo.asn}${geo.org && geo.org !== geo.isp ? ` · ${geo.org}` : ""}` : undefined} />
+            <Field label="Timezone" value={geo?.timezone} />
             <Field label="Virtualization" value={vps.virtualization} />
-            <Field label="Last reboot" value={rawString(raw, ["last_reboot", "reboot_time"])} />
             <Field
               label="Restore points"
               value={
@@ -120,6 +124,11 @@ function OverviewTab({ vps, vpsId }: { vps: VpsInfo | undefined; vpsId: string }
               }
             />
           </KeyValueSection>
+          {geo ? (
+            <p className="mt-3 text-2xs text-content-disabled">
+              Location, ISP and ASN come from a public IP lookup (ipwho.is), not from your panel.
+            </p>
+          ) : null}
         </PanelBody>
       </Panel>
     </div>
@@ -272,7 +281,6 @@ function HardwareTab({ vpsId, vps }: { vpsId: string; vps: VpsInfo | undefined }
 }
 
 function OsTab({ vpsId, vps }: { vpsId: string; vps: VpsInfo | undefined }) {
-  const raw = vps?.raw;
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <Panel>
@@ -280,9 +288,8 @@ function OsTab({ vpsId, vps }: { vpsId: string; vps: VpsInfo | undefined }) {
         <PanelBody>
           <KeyValueSection title="Guest" columns={1}>
             <Field label="OS" value={vps?.os} />
-            <Field label="Version" value={rawString(raw, ["os_version", "version"])} />
-            <Field label="Kernel" value={rawString(raw, ["kernel", "kernel_version"])} />
-            <Field label="Architecture" value={rawString(raw, ["arch", "architecture"])} />
+            <Field label="Version" value={vps?.osVersion} />
+            <Field label="Architecture" value={vps?.architecture} />
           </KeyValueSection>
         </PanelBody>
       </Panel>

@@ -20,6 +20,12 @@ export function KeyValue({
   );
 }
 
+/** A key/value row that is omitted entirely when there is nothing to show. */
+export function OptionalKeyValue({ label, value }: { label: ReactNode; value: ReactNode }) {
+  if (value === null || value === undefined || value === "" || value === false) return null;
+  return <KeyValue label={label}>{value}</KeyValue>;
+}
+
 export function KeyValueGrid({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn("grid gap-x-8 sm:grid-cols-2", className)}>{children}</div>;
 }

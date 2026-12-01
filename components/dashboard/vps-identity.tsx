@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
+import type { IpGeo } from "@/lib/geo/types";
 import type { VpsInfo } from "@/lib/virtualizor/types";
 import { formatDateTime } from "@/lib/utils";
 
@@ -14,7 +15,7 @@ function toneOf(vps: VpsInfo): StatusTone {
   return "unknown";
 }
 
-export function VpsIdentity({ vps }: { vps: VpsInfo | undefined }) {
+export function VpsIdentity({ vps, geo }: { vps: VpsInfo | undefined; geo?: IpGeo | null | undefined }) {
   if (!vps) {
     return (
       <div className="space-y-3">
@@ -25,6 +26,7 @@ export function VpsIdentity({ vps }: { vps: VpsInfo | undefined }) {
   }
 
   const primaryIp = vps.ips[0] ?? vps.ipv6[0];
+  const place = [geo?.city, geo?.country].filter(Boolean).join(", ") || vps.location;
 
   return (
     <div className="space-y-3">
@@ -43,21 +45,27 @@ export function VpsIdentity({ vps }: { vps: VpsInfo | undefined }) {
             <CopyButton value={primaryIp} label="IP" />
           </span>
         ) : null}
-        <span className="flex items-center gap-1.5">
-          <Cpu className="h-3.5 w-3.5 text-content-subtle" />
-          {vps.cpuCores !== undefined ? `${vps.cpuCores} vCPU` : "CPU Unavailable"}
-          {vps.cpuLimit !== undefined ? ` · ${vps.cpuLimit}% cap` : ""}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <MemoryStick className="h-3.5 w-3.5 text-content-subtle" />
-          {vps.ramMb !== undefined ? `${vps.ramMb} MB RAM` : "RAM Unavailable"}
-        </span>
-        {vps.location ? (
+        {vps.cpuCores !== undefined ? (
           <span className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-content-subtle" />
-            {vps.location}
+            <Cpu className="h-3.5 w-3.5 text-content-subtle" />
+            {vps.cpuCores} vCPU
+            {vps.cpuLimit !== undefined ? ` · ${vps.cpuLimit}% cap` : ""}
           </span>
         ) : null}
+        {vps.ramMb !== undefined ? (
+          <span className="flex items-center gap-1.5">
+            <MemoryStick className="h-3.5 w-3.5 text-content-subtle" />
+            {vps.ramMb >= 1024 ? `${Math.round((vps.ramMb / 1024) * 10) / 10} GB` : `${vps.ramMb} MB`} RAM
+          </span>
+        ) : null}
+        {place ? (
+          <span className="flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5 text-content-subtle" />
+            {geo?.flag ? `${geo.flag} ` : ""}
+            {place}
+          </span>
+        ) : null}
+        {geo?.isp ?? geo?.org ? <span>{geo?.isp ?? geo?.org}</span> : null}
         {vps.createdAt ? <span>Created {formatDateTime(vps.createdAt)}</span> : null}
       </div>
 

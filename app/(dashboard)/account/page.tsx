@@ -85,8 +85,8 @@ function QuotaPanel() {
         <PanelBody>
           <KeyValueSection title="Provisioned plan">
             <KeyValue label="Virtualization"><ValueOrUnavailable value={info.data?.virtualization} /></KeyValue>
-            <KeyValue label="Burst memory"><ValueOrUnavailable value={info.data?.burstMb !== undefined ? `${info.data.burstMb} MB` : undefined} /></KeyValue>
-            <KeyValue label="Network speed"><ValueOrUnavailable value={info.data?.networkSpeedMbps !== undefined ? `${info.data.networkSpeedMbps} Mbps` : undefined} /></KeyValue>
+            {info.data?.burstMb !== undefined ? <KeyValue label="Burst memory">{info.data.burstMb} MB</KeyValue> : null}
+            {info.data?.networkSpeedMbps !== undefined ? <KeyValue label="Network speed">{info.data.networkSpeedMbps} Mbps</KeyValue> : null}
             <KeyValue label="Suspended"><ValueOrUnavailable value={info.data ? (info.data.suspended ? "Yes" : "No") : undefined} /></KeyValue>
           </KeyValueSection>
           <p className="mt-3 text-xs text-content-subtle">
