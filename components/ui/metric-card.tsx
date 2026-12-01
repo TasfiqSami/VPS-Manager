@@ -30,7 +30,16 @@ export function MetricCard({
         <div className="space-y-1">
           <p className="text-2xs font-semibold uppercase tracking-[0.14em] text-content-subtle">{label}</p>
           <div className="flex items-baseline gap-1.5">
-            <span className="tabular text-2xl font-semibold tracking-tight text-content">{value}</span>
+            {value === "Unavailable" ? (
+              <span
+                className="text-base font-medium text-content-disabled"
+                title="The panel did not report this value"
+              >
+                Not reported
+              </span>
+            ) : (
+              <span className="tabular text-2xl font-semibold tracking-tight text-content">{value}</span>
+            )}
             {unit ? <span className="text-xs font-medium text-content-subtle">{unit}</span> : null}
           </div>
         </div>

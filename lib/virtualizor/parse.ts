@@ -275,6 +275,42 @@ function resolveDiskGb(record: UnknownRecord): number | undefined {
   return undefined;
 }
 
+/**
+ * Merge the blocks that describe one VPS. A live-usage object (`ram: { limit, used }`)
+ * must never replace a plain configured value (`ram: "1024"`) with something the
+ * number readers cannot parse, so the object is parked under `<key>_usage` instead and
+ * used later as a fallback for the limit.
+ */
+function mergeVpsSources(base: UnknownRecord, ...extras: Array<UnknownRecord | undefined>): UnknownRecord {
+  const out: UnknownRecord = { ...base };
+  for (const extra of extras) {
+    if (!extra) continue;
+    for (const [key, value] of Object.entries(extra)) {
+      if (value === undefined || value === null || value === "") continue;
+      const existing = out[key];
+      const existingMissing = existing === undefined || existing === null || existing === "";
+      const valueIsRecord = asRecord(value) !== undefined;
+      const existingIsRecord = asRecord(existing) !== undefined;
+      if (!existingMissing && valueIsRecord && !existingIsRecord) {
+        out[`${key}_usage`] = value;
+        continue;
+      }
+      if (!existingMissing && existingIsRecord && !valueIsRecord) {
+        out[`${key}_usage`] = existing;
+      }
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/** The limit reported inside a usage block (`ram`, `disk`, `bandwidth`, `cpu`), if any. */
+function usageLimit(record: UnknownRecord, key: string, limitKeys: string[]): number | undefined {
+  const usage = asRecord(record[`${key}_usage`]) ?? asRecord(record[key]);
+  const limit = usage ? pickNumber(usage, limitKeys) : undefined;
+  return limit !== undefined && limit > 0 ? limit : undefined;
+}
+
 export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
   const record = selectVpsRecord(payload, vpsId);
   if (!record) {
@@ -284,8 +320,21 @@ export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
         "The configured VPS could not be found in the Virtualizor response. Verify VIRTUALIZOR_VPS_ID and that the API key has access to this VPS.",
     });
   }
-  const info = asRecord(record.info);
-  const merged: UnknownRecord = { ...record, ...info };
+  // Some panels split the VPS across sibling blocks (`vps` = configuration, `info` = live usage).
+  const sibling = (value: unknown): UnknownRecord | undefined => {
+    const candidate = asRecord(value);
+    if (!candidate || candidate === record) return undefined;
+    const candidateId = idOf(candidate);
+    return candidateId === undefined || candidateId === vpsId ? candidate : undefined;
+  };
+  const siblingVps = sibling(payload.vps);
+  const merged = mergeVpsSources(
+    record,
+    asRecord(record.info),
+    siblingVps && looksLikeVps(siblingVps) ? siblingVps : undefined,
+    sibling(payload.info),
+    payload.ips !== undefined ? { ips: payload.ips } : undefined,
+  );
   const { status, label } = normalizeVpsStatus(merged);
   const { ips, ipv6 } = extractIps(merged);
   const vncRaw = pick(merged, ["vnc", "vnc_enable"]);
@@ -310,19 +359,23 @@ export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
   if (virtualization) result.virtualization = virtualization;
   const location = pickString(merged, ["location", "server_location", "region", "node"]);
   if (location) result.location = location;
-  const cpuCores = pickNumber(merged, ["cores", "cpu", "cpu_cores"]);
+  const cpuCores = pickNumber(merged, ["cores", "cpu", "cpu_cores"]) ?? usageLimit(merged, "cpu", ["limit"]);
   if (cpuCores !== undefined) result.cpuCores = cpuCores;
   const cpuLimit = pickNumber(merged, ["cpu_percent", "cpulimit", "cpu_limit"]);
   if (cpuLimit !== undefined) result.cpuLimit = cpuLimit;
-  const ramMb = pickNumber(merged, ["ram", "memory", "ram_mb"]);
+  const ramMb = pickNumber(merged, ["ram", "memory", "ram_mb"]) ?? usageLimit(merged, "ram", ["limit", "limit_mb"]);
   if (ramMb !== undefined) result.ramMb = ramMb;
   const burstMb = pickNumber(merged, ["burst", "burst_ram"]);
   if (burstMb !== undefined) result.burstMb = burstMb;
   const swapMb = pickNumber(merged, ["swap", "swap_ram"]);
   if (swapMb !== undefined) result.swapMb = swapMb;
-  const diskGb = resolveDiskGb(merged);
+  const diskUsageGb = usageLimit(merged, "disk", ["limit_gb", "limit"]);
+  const diskGb =
+    resolveDiskGb(merged) ??
+    (diskUsageGb !== undefined ? (diskUsageGb > 5_000 ? Math.round((diskUsageGb / 1024) * 100) / 100 : diskUsageGb) : undefined);
   if (diskGb !== undefined) result.diskGb = diskGb;
-  const bandwidthGb = pickNumber(merged, ["bandwidth", "bandwidth_limit"]);
+  const bandwidthGb =
+    pickNumber(merged, ["bandwidth", "bandwidth_limit"]) ?? usageLimit(merged, "bandwidth", ["limit_gb", "limit"]);
   if (bandwidthGb !== undefined) result.bandwidthGb = bandwidthGb;
   const networkSpeedMbps = pickNumber(merged, ["network_speed", "netspeed", "mbps"]);
   if (networkSpeedMbps !== undefined) result.networkSpeedMbps = networkSpeedMbps;

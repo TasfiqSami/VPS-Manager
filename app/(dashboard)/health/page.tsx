@@ -15,7 +15,8 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useCapabilities, useHealth, useStats } from "@/hooks/use-virtualizor";
+import { useResourceUsage } from "@/hooks/use-resource-usage";
+import { useCapabilities, useHealth } from "@/hooks/use-virtualizor";
 import { isApiError } from "@/lib/api-client";
 import { formatMb, formatPercent } from "@/lib/utils";
 import type { HealthCheckResult } from "@/lib/virtualizor/types";
@@ -85,10 +86,7 @@ function ChecksTab() {
 }
 
 function ResourcesTab({ vpsId }: { vpsId: string }) {
-  const stats = useStats(vpsId);
-  const cpu = stats.data?.cpu?.percent;
-  const ram = stats.data?.ram?.percent;
-  const disk = stats.data?.disk?.percent;
+  const { stats, cpu, ram, disk, ramUsedMb } = useResourceUsage(vpsId);
 
   return (
     <div className="space-y-6">
@@ -127,7 +125,7 @@ function ResourcesTab({ vpsId }: { vpsId: string }) {
             <KeyValueSection title="Measured" columns={2}>
               <div className="flex items-center justify-between py-2">
                 <span className="text-xs text-content-subtle">Memory used</span>
-                <ValueOrUnavailable value={stats.data?.ram?.used !== undefined ? formatMb(stats.data.ram.used, 0) : undefined} />
+                <ValueOrUnavailable value={ramUsedMb !== undefined ? formatMb(ramUsedMb, 0) : undefined} />
               </div>
               <div className="flex items-center justify-between py-2">
                 <span className="text-xs text-content-subtle">Memory usage</span>

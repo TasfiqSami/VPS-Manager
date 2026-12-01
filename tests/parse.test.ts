@@ -265,6 +265,49 @@ describe("statistics mappers", () => {
   });
 });
 
+describe("mapVpsInfo with split config/usage blocks", () => {
+  it("keeps configured values when a usage block shares the same key", () => {
+    const info = parse.mapVpsInfo(
+      {
+        vps: { vpsid: "871", vps_name: "prod", ram: "1024", space: "20", cores: "2", bandwidth: "1000", virt: "kvm" },
+        info: {
+          status: 1,
+          ram: { limit: 1024, used: 100 },
+          disk: { limit_gb: 20, used_gb: 5 },
+          bandwidth: { limit_gb: 1000, used_gb: 3 },
+          cpu: { limit: 2 },
+        },
+      },
+      "871",
+    );
+    expect(info).toMatchObject({ ramMb: 1024, diskGb: 20, bandwidthGb: 1000, cpuCores: 2, virtualization: "kvm" });
+  });
+
+  it("falls back to the limits inside usage blocks", () => {
+    const info = parse.mapVpsInfo(
+      {
+        "871": {
+          vpsid: "871",
+          vps_name: "prod",
+          info: {
+            ram: { limit: 2048 },
+            disk: { limit_gb: 40 },
+            bandwidth: { limit_gb: 500 },
+            cpu: { limit: 4 },
+          },
+        },
+      },
+      "871",
+    );
+    expect(info).toMatchObject({ ramMb: 2048, diskGb: 40, bandwidthGb: 500, cpuCores: 4 });
+  });
+
+  it("does not merge a sibling block that belongs to a different VPS", () => {
+    const info = parse.mapVpsInfo({ vps: { vpsid: "871", vps_name: "prod" }, info: { vpsid: "999", ram: "512" } }, "871");
+    expect(info.ramMb).toBeUndefined();
+  });
+});
+
 describe("monitor mappers", () => {
   it("maps a live snapshot", () => {
     const snap = parse.mapMonitorSnapshot({

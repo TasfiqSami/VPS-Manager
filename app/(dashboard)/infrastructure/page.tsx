@@ -11,9 +11,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useActiveVps } from "@/hooks/use-active-vps";
-import { useCapabilities, useStats, useVpsInfo, useVpsList } from "@/hooks/use-virtualizor";
+import { useResourceUsage } from "@/hooks/use-resource-usage";
+import { useCapabilities, useVpsList } from "@/hooks/use-virtualizor";
 import { capabilityLabel } from "@/lib/capability-catalog";
-import { formatMb, formatRelativeTime } from "@/lib/utils";
+import { formatGb, formatMb, formatRelativeTime } from "@/lib/utils";
 import type { VpsListItem, VpsStatus } from "@/lib/virtualizor/types";
 
 function statusTone(status: VpsStatus): "success" | "danger" | "warning" | "neutral" {
@@ -45,8 +46,8 @@ function FleetOverview() {
       ),
       sortValue: (row) => row.name,
     },
-    { key: "ip", header: "Primary IP", render: (row) => <span className="tabular text-xs">{row.primaryIp ?? "Unavailable"}</span>, sortValue: (row) => row.primaryIp ?? "" },
-    { key: "os", header: "OS", render: (row) => <span className="text-xs text-content-muted">{row.os ?? "Unavailable"}</span>, sortValue: (row) => row.os ?? "" },
+    { key: "ip", header: "Primary IP", render: (row) => <span className="tabular text-xs">{row.primaryIp ?? <span className="text-content-disabled">—</span>}</span>, sortValue: (row) => row.primaryIp ?? "" },
+    { key: "os", header: "OS", render: (row) => <span className="text-xs text-content-muted">{row.os ?? <span className="text-content-disabled">—</span>}</span>, sortValue: (row) => row.os ?? "" },
     { key: "status", header: "State", render: (row) => <Badge tone={statusTone(row.status)}>{row.statusLabel}</Badge>, sortValue: (row) => row.status },
   ];
 
@@ -76,16 +77,15 @@ function FleetOverview() {
 
 function CapacityPanel() {
   const { vpsId } = useActiveVps();
-  const info = useVpsInfo(vpsId);
-  const stats = useStats(vpsId);
+  const { stats, info, cpu: cpuUsage, ram: ramUsage, disk: diskUsage } = useResourceUsage(vpsId);
 
   if (!vpsId) {
     return <ScopePanel title="Capacity" items={["Select a server to inspect its allocated capacity"]} />;
   }
 
-  const cpuPercent = stats.data?.cpu?.percent;
-  const ramPercent = stats.data?.ram?.percent;
-  const diskPercent = stats.data?.disk?.percent;
+  const cpuPercent = cpuUsage;
+  const ramPercent = ramUsage;
+  const diskPercent = diskUsage;
 
   return (
     <div className="space-y-5">
@@ -101,17 +101,15 @@ function CapacityPanel() {
         />
         <MetricCard
           label="Memory"
-          value={info.data?.ramMb !== undefined ? info.data.ramMb : "Unavailable"}
-          unit={info.data?.ramMb !== undefined ? "MB" : undefined}
+          value={info.data?.ramMb !== undefined ? formatMb(info.data.ramMb, 0) : "Unavailable"}
           icon={<HardDrive className="h-4 w-4" />}
           percent={ramPercent}
           tone={ramPercent !== undefined && ramPercent > 85 ? "danger" : "info"}
-          footer={info.data?.burstMb !== undefined ? `Burst ${info.data.burstMb} MB` : undefined}
+          footer={info.data?.burstMb !== undefined ? `Burst ${formatMb(info.data.burstMb, 0)}` : undefined}
         />
         <MetricCard
           label="Disk"
-          value={info.data?.diskGb !== undefined ? info.data.diskGb : "Unavailable"}
-          unit={info.data?.diskGb !== undefined ? "GB" : undefined}
+          value={info.data?.diskGb !== undefined ? formatGb(info.data.diskGb, 1) : "Unavailable"}
           icon={<HardDrive className="h-4 w-4" />}
           percent={diskPercent}
           tone={diskPercent !== undefined && diskPercent > 85 ? "warning" : "success"}

@@ -61,7 +61,11 @@ export function ErrorState({
 }
 
 export function Unavailable({ label = "Unavailable" }: { label?: string }) {
-  return <span className="text-content-disabled">{label}</span>;
+  return (
+    <span className="text-content-disabled" title="The panel did not report this value">
+      {label}
+    </span>
+  );
 }
 
 export function InlineAlert({
