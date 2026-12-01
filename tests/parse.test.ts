@@ -533,3 +533,32 @@ describe("ip and reinstall option mappers", () => {
     expect(options).toHaveLength(2);
   });
 });
+
+describe("mapVpsInfo nested fields", () => {
+  it("reads fields nested in sub-blocks without overriding top-level values", () => {
+    const info = parse.mapVpsInfo(
+      {
+        vps: {
+          vpsid: "7",
+          hostname: "h.example.com",
+          virt: "kvm",
+          os: { name: "Ubuntu 22.04" },
+          server: { location: "Frankfurt", kernel: "5.15" },
+          resources: { cores: "4", ram: "4096", swap: "512" },
+        },
+      },
+      "7",
+    );
+    expect(info.hostname).toBe("h.example.com");
+    expect(info.os).toBe("Ubuntu 22.04");
+    expect(info.location).toBe("Frankfurt");
+    expect(info.cpuCores).toBe(4);
+    expect(info.ramMb).toBe(4096);
+    expect(info.swapMb).toBe(512);
+    expect(info.raw.kernel).toBe("5.15");
+  });
+
+  it("drops empty task entries", () => {
+    expect(parse.mapTasks({ tasks: [{}, { taskid: "9", status: "1" }] }).map((t) => t.id)).toEqual(["9"]);
+  });
+});

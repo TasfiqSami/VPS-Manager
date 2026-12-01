@@ -225,9 +225,13 @@ export function extractVpsRecords(payload: UnknownRecord): UnknownRecord[] {
     }
     const record = asRecord(container);
     if (!record) continue;
+    // A single VPS that carries nested blocks (os, server, resources) is not a collection.
+    if (idOf(record) !== undefined || looksLikeVps(record)) {
+      add(record);
+      continue;
+    }
     const nested = Object.values(record).filter((value) => asRecord(value) !== undefined);
-    if (nested.length > 0) nested.forEach(add);
-    else if (looksLikeVps(record)) add(record);
+    nested.forEach(add);
   }
 
   // Some panels key the records directly on the root payload.
@@ -311,6 +315,36 @@ function usageLimit(record: UnknownRecord, key: string, limitKeys: string[]): nu
   return limit !== undefined && limit > 0 ? limit : undefined;
 }
 
+/**
+ * Add scalar values found in nested blocks (`vps.os.name`, `info.server.name`, ...) to the
+ * record under their own key, shallowest first. Existing top-level values always win, so
+ * this only fills gaps and never changes a field that was already readable.
+ */
+function withNestedScalars(record: UnknownRecord, maxDepth = 3): UnknownRecord {
+  const out: UnknownRecord = { ...record };
+  let level: UnknownRecord[] = [record];
+  for (let depth = 0; depth < maxDepth; depth += 1) {
+    const next: UnknownRecord[] = [];
+    for (const current of level) {
+      for (const value of Object.values(current)) {
+        const child = asRecord(value);
+        if (!child) continue;
+        next.push(child);
+        for (const [key, inner] of Object.entries(child)) {
+          if (inner === undefined || inner === null || inner === "") continue;
+          if (typeof inner === "object") continue;
+          const existing = out[key];
+          if (existing === undefined || existing === null || existing === "" || typeof existing === "object") {
+            out[key] = inner;
+          }
+        }
+      }
+    }
+    level = next;
+  }
+  return out;
+}
+
 export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
   const record = selectVpsRecord(payload, vpsId);
   if (!record) {
@@ -337,52 +371,57 @@ export function mapVpsInfo(payload: UnknownRecord, vpsId: string): VpsInfo {
   );
   const { status, label } = normalizeVpsStatus(merged);
   const { ips, ipv6 } = extractIps(merged);
-  const vncRaw = pick(merged, ["vnc", "vnc_enable"]);
+  const flat = withNestedScalars(merged);
+  const vncRaw = pick(flat, ["vnc", "vnc_enable"]);
 
   const result: VpsInfo = {
     id: idOf(merged) ?? vpsId,
-    name: pickString(merged, ["vps_name", "name", "title", "hostname"]) ?? `VPS ${vpsId}`,
+    name: pickString(flat, ["vps_name", "name", "title", "hostname"]) ?? `VPS ${vpsId}`,
     status,
     statusLabel: label,
     ips,
     ipv6,
     suspended: status === "suspended" || pickBoolean(merged, ["suspended"]) === true,
     rescue: pickBoolean(merged, ["rescue", "rescue_mode"]) === true,
-    raw: merged,
+    raw: flat,
   };
 
-  const hostname = pickString(merged, ["hostname", "hname"]);
+  const hostname = pickString(flat, ["hostname", "hname"]);
   if (hostname) result.hostname = hostname;
-  const os = pickString(merged, ["os_name", "os", "os_template", "distro"]);
+  const os = pickString(flat, ["os_name", "os", "os_template", "distro", "osname", "template"]) ??
+    pickString(asRecord(merged.os), ["name", "label", "distro"]);
   if (os) result.os = os;
-  const virtualization = pickString(merged, ["virt", "virtualization", "vtype"]);
+  const virtualization = pickString(flat, ["virt", "virtualization", "vtype"]);
   if (virtualization) result.virtualization = virtualization;
-  const location = pickString(merged, ["location", "server_location", "region", "node"]);
+  const location = pickString(flat, ["location", "server_location", "region", "country", "datacenter"]);
   if (location) result.location = location;
-  const cpuCores = pickNumber(merged, ["cores", "cpu", "cpu_cores"]) ?? usageLimit(merged, "cpu", ["limit"]);
+  const cpuCores = pickNumber(flat, ["cores", "cpu", "cpu_cores"]) ?? usageLimit(merged, "cpu", ["limit"]);
   if (cpuCores !== undefined) result.cpuCores = cpuCores;
-  const cpuLimit = pickNumber(merged, ["cpu_percent", "cpulimit", "cpu_limit"]);
+  const cpuLimit = pickNumber(flat, ["cpu_percent", "cpulimit", "cpu_limit"]);
   if (cpuLimit !== undefined) result.cpuLimit = cpuLimit;
-  const ramMb = pickNumber(merged, ["ram", "memory", "ram_mb"]) ?? usageLimit(merged, "ram", ["limit", "limit_mb"]);
+  const ramMb = pickNumber(flat, ["ram", "memory", "ram_mb"]) ?? usageLimit(merged, "ram", ["limit", "limit_mb"]);
   if (ramMb !== undefined) result.ramMb = ramMb;
-  const burstMb = pickNumber(merged, ["burst", "burst_ram"]);
+  const burstMb = pickNumber(flat, ["burst", "burst_ram"]);
   if (burstMb !== undefined) result.burstMb = burstMb;
-  const swapMb = pickNumber(merged, ["swap", "swap_ram"]);
+  const swapMb = pickNumber(flat, ["swap", "swap_ram"]);
   if (swapMb !== undefined) result.swapMb = swapMb;
   const diskUsageGb = usageLimit(merged, "disk", ["limit_gb", "limit"]);
   const diskGb =
-    resolveDiskGb(merged) ??
+    resolveDiskGb(flat) ??
     (diskUsageGb !== undefined ? (diskUsageGb > 5_000 ? Math.round((diskUsageGb / 1024) * 100) / 100 : diskUsageGb) : undefined);
   if (diskGb !== undefined) result.diskGb = diskGb;
   const bandwidthGb =
-    pickNumber(merged, ["bandwidth", "bandwidth_limit"]) ?? usageLimit(merged, "bandwidth", ["limit_gb", "limit"]);
+    pickNumber(flat, ["bandwidth", "bandwidth_limit"]) ?? usageLimit(merged, "bandwidth", ["limit_gb", "limit"]);
   if (bandwidthGb !== undefined) result.bandwidthGb = bandwidthGb;
-  const networkSpeedMbps = pickNumber(merged, ["network_speed", "netspeed", "mbps"]);
+  const networkSpeedMbps = pickNumber(flat, ["network_speed", "netspeed", "mbps"]);
   if (networkSpeedMbps !== undefined) result.networkSpeedMbps = networkSpeedMbps;
-  const io = pickNumber(merged, ["io", "io_limit"]);
+  const io = pickNumber(flat, ["io", "io_limit"]);
   if (io !== undefined) result.io = io;
   if (vncRaw !== undefined) result.vncEnabled = toBoolean(vncRaw);
-  const createdAt = toIsoString(pick(merged, ["time", "created", "creation_date", "ctime", "date"]));
+  const createdAt = toIsoString(
+    pick(merged, ["time", "created", "creation_date", "ctime", "date"]) ??
+      pick(flat, ["created_at", "creation_time", "creation_date"]),
+  );
   if (createdAt) result.createdAt = createdAt;
   return result;
 }
@@ -1002,8 +1041,9 @@ function normalizeTaskStatus(raw: string | undefined): { status: TaskStatus; lab
 
 export function mapTasks(payload: UnknownRecord): TaskInfo[] {
   const tasks = asArray(payload.tasks ?? payload.ctasks ?? payload.act_tasks);
-  return tasks.map((entry, index) => {
+  return tasks.flatMap((entry, index) => {
     const record = asRecord(entry) ?? {};
+    if (Object.keys(record).length === 0) return [];
     const { status, label } = normalizeTaskStatus(pickString(record, ["status", "state"]));
     const task: TaskInfo = {
       id: pickString(record, ["taskid", "id"]) ?? String(index),
@@ -1018,7 +1058,7 @@ export function mapTasks(payload: UnknownRecord): TaskInfo[] {
     if (createdAt) task.createdAt = createdAt;
     const message = pickString(record, ["msg", "message"]);
     if (message) task.message = message;
-    return task;
+    return [task];
   });
 }
 
