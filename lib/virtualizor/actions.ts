@@ -834,3 +834,21 @@ export async function getTasks(vpsId?: string): Promise<TaskInfo[]> {
   const { payload } = await context.client.request({ act: "ctasks", cacheTtlMs: TTL.tasks, ...scoped(context) });
   return parse.mapTasks(payload);
 }
+
+/**
+ * Diagnostic: the structure (key paths and value types, never values) of the panel's
+ * responses for the read acts that feed the dashboard.
+ */
+export async function getPayloadShapes(vpsId?: string): Promise<Record<string, string[] | string>> {
+  const context = createContext(vpsId);
+  const out: Record<string, string[] | string> = {};
+  for (const act of ["vpsmanage", "services", "processes", "ctasks", "monitor"]) {
+    try {
+      const { payload } = await context.client.request({ act, longRunning: true, ...scoped(context) });
+      out[act] = describeShape(payload);
+    } catch (error) {
+      out[act] = `error: ${error instanceof Error ? error.message.slice(0, 120) : "unknown"}`;
+    }
+  }
+  return out;
+}
