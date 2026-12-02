@@ -3,10 +3,12 @@
 import { Maximize2, Minimize2, RefreshCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { isPermanentApiError } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+
 import { Button } from "./button";
 import { Skeleton } from "./skeleton";
 import { ErrorState } from "./states";
-import { cn } from "@/lib/utils";
 
 export type ConsoleStatus = "connected" | "connecting" | "disconnected" | "error";
 
@@ -104,7 +106,11 @@ export function ConsoleFrame({
             <Skeleton className="h-40 w-full" />
           </div>
         ) : error ? (
-          <ErrorState title={errorTitle} onRetry={onRetry} />
+          <ErrorState
+            title={errorTitle}
+            description={error instanceof Error ? error.message : undefined}
+            {...(onRetry && !isPermanentApiError(error) ? { onRetry } : {})}
+          />
         ) : (
           children
         )}
