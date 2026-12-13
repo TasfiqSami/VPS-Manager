@@ -133,6 +133,13 @@ development. API responses are `Cache-Control: no-store`.
 | Clickjacking | `X-Frame-Options: DENY`, `frame-ancestors 'none'` |
 | SSRF via panel URL | `VIRTUALIZOR_URL` is trusted server config, not user input |
 
+### Third-party IP lookup
+
+To show country, region and ISP, the server sends the VPS's **public IP address** (and nothing
+else: no credentials, hostname or account data) to ipwho.is over HTTPS. Private and reserved
+addresses are never sent, results are cached in memory for 24 hours, and the call has a 4 second
+timeout so an outage only hides those rows. Set `IP_GEO_LOOKUP=off` to disable it entirely.
+
 ## 10. Credential rotation
 
 1. Generate a new API key/pass in the Virtualizor enduser panel.

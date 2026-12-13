@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { isPublicIp, parseIpWho } from "@/lib/geo/ip-lookup";
+import { geoLookupEnabled, isPublicIp, parseIpWho } from "@/lib/geo/ip-lookup";
 
 describe("isPublicIp", () => {
   it("rejects private and reserved ranges", () => {
@@ -34,5 +34,13 @@ describe("parseIpWho", () => {
   it("returns null for failures", () => {
     expect(parseIpWho("1.1.1.1", { success: false, message: "limit" })).toBeNull();
     expect(parseIpWho("1.1.1.1", null)).toBeNull();
+  });
+});
+
+describe("geoLookupEnabled", () => {
+  it("is on by default and can be switched off", () => {
+    expect(geoLookupEnabled({})).toBe(true);
+    expect(geoLookupEnabled({ IP_GEO_LOOKUP: "on" })).toBe(true);
+    for (const value of ["off", "OFF", "false", "0"]) expect(geoLookupEnabled({ IP_GEO_LOOKUP: value })).toBe(false);
   });
 });

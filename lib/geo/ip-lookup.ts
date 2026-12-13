@@ -94,8 +94,14 @@ async function fetchGeo(ip: string): Promise<IpGeo | null> {
   }
 }
 
+/** Set `IP_GEO_LOOKUP=off` to never contact the third-party lookup service. */
+export function geoLookupEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  const value = env.IP_GEO_LOOKUP?.trim().toLowerCase();
+  return value !== "off" && value !== "false" && value !== "0";
+}
+
 export async function lookupIp(ip: string | undefined): Promise<IpGeo | null> {
-  if (!ip || !isPublicIp(ip)) return null;
+  if (!ip || !geoLookupEnabled() || !isPublicIp(ip)) return null;
   const hit = cache.get(ip);
   if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
   const pending = inflight.get(ip);

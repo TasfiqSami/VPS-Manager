@@ -152,6 +152,13 @@ No destructive action is ever probed. The report is exposed at
 Unknown errors become `502` without leaking internals. Messages are redacted of
 secrets before logging or returning.
 
+### IP enrichment
+
+`lib/geo/ip-lookup.ts` resolves the primary IP to country, region, city, ISP, ASN and timezone via
+ipwho.is (see `docs/SECURITY.md`). It backs `GET /api/vps/[id]/geo` and the `useVpsGeo` hook. The
+panel's `vpsmanage` response carries identity only; sizing (cores, RAM, swap, disk, creation date)
+is merged in from the `monitor` response by `enrichVpsInfoFromMonitor`.
+
 ## 10. Optional persistence
 
 The current release is stateless. Rate limiting is an in-memory best-effort
