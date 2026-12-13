@@ -179,3 +179,7 @@
 **/.next/
 **/out/
 **/coverage/
+
+# The Logs page lives in the app router; only runtime log folders are ignored.
+!app/**/logs/
+!app/**/logs/**
