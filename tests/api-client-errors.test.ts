@@ -25,3 +25,12 @@ describe("api-client error helpers", () => {
     expect(isForbiddenError(null)).toBe(false);
   });
 });
+
+describe("isSessionExpiredError", () => {
+  it("only matches an ended session, not other 401s", async () => {
+    const { ApiError, isSessionExpiredError } = await import("@/lib/api-client");
+    expect(isSessionExpiredError(new ApiError("x", { code: "AUTH_REQUIRED", status: 401 }))).toBe(true);
+    expect(isSessionExpiredError(new ApiError("x", { code: "INVALID_CREDENTIALS", status: 401 }))).toBe(false);
+    expect(isSessionExpiredError(new Error("x"))).toBe(false);
+  });
+});

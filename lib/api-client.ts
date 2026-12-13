@@ -24,6 +24,11 @@ export function isPermanentApiError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404);
 }
 
+/** The Vantage session ended (as opposed to a wrong password at sign-in). */
+export function isSessionExpiredError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && error.code === "AUTH_REQUIRED";
+}
+
 /** True when the panel refused the request, e.g. a feature that is not enabled for this VPS. */
 export function isForbiddenError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 403 || error.code === "VIRTUALIZOR_FORBIDDEN");
