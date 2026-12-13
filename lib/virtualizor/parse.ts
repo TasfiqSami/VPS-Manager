@@ -679,9 +679,10 @@ export function mapMonitorSnapshot(
   source: MonitorSnapshot["source"] = "live",
   capturedAt = new Date().toISOString(),
 ): MonitorSnapshot {
-  const cpuRecord = asRecord(payload.cpu);
+  // Some panels nest the figures one level down (`cpu.cpu`, `disk.disk`); others do not.
+  const cpuRecord = asRecord(asRecord(payload.cpu)?.cpu) ?? asRecord(payload.cpu);
   const ramRecord = asRecord(payload.ram);
-  const diskRecord = asRecord(payload.disk);
+  const diskRecord = asRecord(asRecord(payload.disk)?.disk) ?? asRecord(payload.disk);
 
   const cpuUsed = pickNumber(cpuRecord, ["used"]);
   const cpuLimit = pickNumber(cpuRecord, ["limit"]);

@@ -57,6 +57,15 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
       </button>
 
       <div className="ml-auto flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="sm:hidden"
+          aria-label="Search or jump to…"
+          onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
+        >
+          <Search className="h-4 w-4" />
+        </Button>
         <VpsSwitcher />
         <div className="hidden sm:block">
           <ThemeToggle />

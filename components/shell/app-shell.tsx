@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -9,8 +9,24 @@ import { Topbar } from "./topbar";
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
 
+  // Let keyboard users dismiss the mobile drawer with Escape.
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navOpen]);
+
   return (
     <div className="relative flex min-h-dvh">
+      <a
+        href="#main-content"
+        className="sr-only z-[60] rounded-control bg-surface px-3 py-2 text-sm font-medium text-content shadow-e3 focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden">
         <div className="absolute inset-x-0 top-[-220px] h-[520px] opacity-70 blur-3xl">
           <div className="absolute left-[8%] h-[420px] w-[520px] rounded-full bg-primary/20" />
@@ -24,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {navOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div
             className="absolute inset-0 bg-canvas/70 backdrop-blur-sm animate-fade-in"
             onClick={() => setNavOpen(false)}
@@ -46,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <Topbar onOpenNav={() => setNavOpen(true)} />
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+        <main id="main-content" tabIndex={-1} className="mx-auto outline-none w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
         <footer className="border-t border-border px-4 py-4 text-center text-2xs text-content-disabled sm:px-6">
           Vantage · Orbit console · Virtualizor end-user API
         </footer>

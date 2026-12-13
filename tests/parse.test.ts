@@ -599,3 +599,14 @@ describe("parseOsTemplate", () => {
     expect(parse.parseOsTemplate("freebsd")).toEqual({});
   });
 });
+
+describe("mapMonitorSnapshot nested shape", () => {
+  it("reads cpu.cpu and disk.disk blocks", () => {
+    const snap = parse.mapMonitorSnapshot({
+      cpu: { cpu: { limit: 4, used: 1, percent: 25 } },
+      ram: { used: 1024, limit: 4096, percent: 25 },
+      disk: { disk: { used: 2048, limit: 8192, used_gb: 2, limit_gb: 8, percent: 25 } },
+    });
+    expect(snap).toMatchObject({ cpuPercent: 25, ramMb: 1024, ramPercent: 25, diskMb: 2048, diskPercent: 25 });
+  });
+});

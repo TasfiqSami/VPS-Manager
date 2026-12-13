@@ -240,6 +240,15 @@ export function DataTable<T>({
                     return (
                       <th
                         key={column.key}
+                        aria-sort={
+                          column.sortValue
+                            ? active
+                              ? sort?.direction === "asc"
+                                ? "ascending"
+                                : "descending"
+                              : "none"
+                            : undefined
+                        }
                         className={cn(
                           "px-3 py-2.5 font-medium first:pl-4 last:pr-4",
                           ALIGN[column.align ?? "left"],

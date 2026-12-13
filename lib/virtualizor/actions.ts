@@ -206,30 +206,38 @@ export async function getBandwidthStats(show?: string, vpsId?: string): Promise<
  */
 export async function getMonitor(vpsId?: string): Promise<MonitorSnapshot> {
   const context = createContext(vpsId);
-  const [live, cpu, ram, disk] = await Promise.allSettled([
+  const live = await Promise.allSettled([
     context.client.request({ act: "monitor", longRunning: true, cacheTtlMs: TTL.monitor, ...scoped(context) }),
-    getCpuStats(vpsId),
-    getRamStats(vpsId),
-    getDiskStats(vpsId),
-  ]);
+  ]).then(([result]) => result);
 
   const snapshot: MonitorSnapshot =
-    live.status === "fulfilled"
+    live?.status === "fulfilled"
       ? parse.mapMonitorSnapshot(live.value.payload)
       : { capturedAt: new Date().toISOString(), source: "live", raw: {} };
 
-  if (snapshot.cpuPercent === undefined && cpu.status === "fulfilled") {
+  // The live sample usually carries everything; only ask the stats endpoints for what is missing.
+  const needCpu = snapshot.cpuPercent === undefined;
+  const needRam = snapshot.ramMb === undefined || snapshot.ramPercent === undefined;
+  const needDisk = snapshot.diskMb === undefined || snapshot.diskPercent === undefined;
+  const skipped = { status: "skipped" } as const;
+  const [cpu, ram, disk] = await Promise.all([
+    needCpu ? Promise.allSettled([getCpuStats(vpsId)]).then(([r]) => r) : skipped,
+    needRam ? Promise.allSettled([getRamStats(vpsId)]).then(([r]) => r) : skipped,
+    needDisk ? Promise.allSettled([getDiskStats(vpsId)]).then(([r]) => r) : skipped,
+  ]);
+
+  if (cpu?.status === "fulfilled") {
     const percent = cpu.value.percent ?? cpu.value.usage.percent;
-    if (percent !== undefined) snapshot.cpuPercent = percent;
+    if (snapshot.cpuPercent === undefined && percent !== undefined) snapshot.cpuPercent = percent;
   }
-  if (ram.status === "fulfilled") {
+  if (ram?.status === "fulfilled") {
     if (snapshot.ramMb === undefined && ram.value.used !== undefined) snapshot.ramMb = ram.value.used;
     if (snapshot.ramPercent === undefined) {
       const percent = ram.value.percent ?? ram.value.usage.percent;
       if (percent !== undefined) snapshot.ramPercent = percent;
     }
   }
-  if (disk.status === "fulfilled") {
+  if (disk?.status === "fulfilled") {
     if (snapshot.diskMb === undefined && disk.value.used !== undefined) {
       snapshot.diskMb = disk.value.unit === "gb" ? disk.value.used * 1024 : disk.value.used;
     }
@@ -247,7 +255,7 @@ export async function getMonitor(vpsId?: string): Promise<MonitorSnapshot> {
     snapshot.netOut !== undefined;
   if (!hasData) {
     // Nothing from any source: surface the real failure instead of an empty snapshot.
-    const failure = [live, cpu, ram, disk].find((result) => result.status === "rejected");
+    const failure = [live, cpu, ram, disk].find((result) => result?.status === "rejected");
     if (failure && failure.status === "rejected") throw failure.reason;
   }
   return snapshot;
