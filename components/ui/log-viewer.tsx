@@ -89,7 +89,8 @@ export function LogViewer({
     link.href = url;
     link.download = `${exportFilename}.log`;
     link.click();
-    URL.revokeObjectURL(url);
+    // Revoking synchronously can cancel the download in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
