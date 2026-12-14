@@ -4,6 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { ThemeProvider } from "next-themes";
 import { useState, type ReactNode } from "react";
 
+import { EffectsProvider } from "@/components/effects/effects-provider";
 import { VpsProvider } from "@/hooks/use-vps";
 import { isSessionExpiredError, isPermanentApiError } from "@/lib/api-client";
 
@@ -40,7 +41,9 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <VpsProvider>{children}</VpsProvider>
+        <VpsProvider>
+          <EffectsProvider>{children}</EffectsProvider>
+        </VpsProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

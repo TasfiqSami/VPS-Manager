@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { FollowHeading } from "@/components/effects/follow-heading";
 import { cn } from "@/lib/utils";
 
 export function PageHeader({
@@ -21,7 +22,7 @@ export function PageHeader({
         {eyebrow ? (
           <p className="text-2xs font-semibold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>
         ) : null}
-        <h1 className="text-2xl font-semibold tracking-tight text-content sm:text-[1.75rem]">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-content sm:text-[1.75rem]"><FollowHeading>{title}</FollowHeading></h1>
         {description ? <p className="max-w-2xl text-sm text-content-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

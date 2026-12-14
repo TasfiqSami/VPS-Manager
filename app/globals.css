@@ -348,3 +348,20 @@
     transition: transform 700ms ease;
   }
 }
+
+/* Visual effects: Liquid glass. Chromium bends what scrolls underneath (SVG displacement
+   backdrop filter); other browsers and still-image devices get the frosted version. */
+html[data-effect="glass"] header.sticky,
+html[data-effect="glass"] aside {
+  background-color: hsl(var(--surface) / 0.28);
+  backdrop-filter: blur(14px) saturate(1.7);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.22),
+    inset 0 -1px 0 hsl(0 0% 100% / 0.06),
+    0 8px 32px hsl(228 40% 4% / 0.25);
+}
+html[data-effect="glass"][data-glass="refract"] header.sticky,
+html[data-effect="glass"][data-glass="refract"] aside {
+  backdrop-filter: url(#fx-liquid) blur(6px) saturate(1.8);
+}
