@@ -6,6 +6,7 @@ import { logger } from "@/lib/api/logger";
 import { enforceRateLimit, getClientKey, getLoginRule } from "@/lib/api/rate-limit";
 import { jsonError, jsonSuccess } from "@/lib/api/response";
 import { AppError } from "@/lib/api/errors";
+import { assertMutationOrigin } from "@/lib/api/guard";
 import { loginSchema } from "@/lib/virtualizor/validators";
 
 export const runtime = "nodejs";
@@ -22,7 +23,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return jsonSuccess({ authenticated: true, mode: config.mode }, requestId);
     }
 
-    enforceRateLimit(`login:${getClientKey(request.headers)}`, getLoginRule());
+    assertMutationOrigin(request);
+    const rule = getLoginRule();
+    enforceRateLimit(`login:${getClientKey(request.headers)}`, rule);
+    // Shared budget across all addresses, so rotating IPs cannot multiply the guesses.
+    enforceRateLimit("login:all", { max: rule.max * 5, windowSeconds: rule.windowSeconds });
 
     const { password } = await parseJsonBody(request, loginSchema);
     if (!verifyPassword(password)) {

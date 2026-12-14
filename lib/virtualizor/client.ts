@@ -95,6 +95,9 @@ function buildUrl(config: VirtualizorConfig, options: VirtualizorRequestOptions)
 
   const vpsId = options.vpsId === undefined ? config.vpsId : options.vpsId;
   if (vpsId) {
+    if (!/^\d+$/.test(vpsId)) {
+      throw new VirtualizorError({ code: "VIRTUALIZOR_CONFIG_ERROR", message: "VPS ID must be numeric." });
+    }
     params.set("svs", vpsId);
   }
 

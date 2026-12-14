@@ -71,6 +71,12 @@ export function getClientKey(headers: Headers): string {
 export function consumeRateLimit(key: string, rule: RateLimitRule, now = Date.now()): RateLimitResult {
   const windowMs = rule.windowSeconds * 1000;
   const cutoff = now - windowMs;
+  if (store.size > 5_000) {
+    for (const [storedKey, stamps] of store) {
+      const newest = stamps[stamps.length - 1];
+      if (newest === undefined || newest <= cutoff) store.delete(storedKey);
+    }
+  }
   const existing = store.get(key) ?? [];
   const recent = existing.filter((timestamp) => timestamp > cutoff);
 

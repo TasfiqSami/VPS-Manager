@@ -1,6 +1,7 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { getAuthConfig } from "@/lib/auth";
+import { SESSION_COOKIE, getAuthConfig, verifySessionToken } from "@/lib/auth";
 import { createRequestId } from "@/lib/api/handlers";
 import { jsonSuccess } from "@/lib/api/response";
 import { getConfigStatus, loadVirtualizorConfig } from "@/lib/virtualizor/config";
@@ -67,5 +68,14 @@ async function buildReport(): Promise<HealthReport> {
 export async function GET(): Promise<NextResponse> {
   const requestId = createRequestId();
   const report = await buildReport();
+
+  // /api/health is reachable without a session (uptime monitors). Signed-out callers get a
+  // bare ok flag only: the panel URL, missing-variable names and upstream errors stay private.
+  const auth = getAuthConfig();
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const signedIn = auth.mode === "dev-open" || (await verifySessionToken(token));
+  if (!signedIn) {
+    return jsonSuccess({ ok: report.ok, lastCheckedAt: report.lastCheckedAt }, requestId);
+  }
   return jsonSuccess(report, requestId);
 }
