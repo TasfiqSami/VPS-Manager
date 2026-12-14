@@ -56,10 +56,11 @@ function ctx(params: Record<string, string> = {}): RouteContext {
   return { params: Promise.resolve(params) };
 }
 
-function request(url: string, method = "GET", body?: unknown): NextRequest {
+function request(url: string, method = "GET", body?: unknown, origin?: string): NextRequest {
   return new NextRequest(`https://app.example.com${url}`, {
     method,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(method !== "GET" ? { headers: { origin: origin ?? "https://app.example.com" } } : {}),
   });
 }
 
@@ -350,6 +351,15 @@ describe("auth login route", () => {
     expect(good.status).toBe(200);
     const bad = await invoke(login.POST as Handler, "/api/auth/login", "POST", { password: "wrong" });
     expect(bad.status).toBe(401);
+  });
+
+  it("rejects a login posted from another origin", async () => {
+    applyEnv({ ...TEST_ENV, NODE_ENV: "production", DASHBOARD_PASSWORD: "correct-horse", AUTH_SECRET: "secret-value-123" });
+    const response = await (login.POST as Handler)(
+      request("/api/auth/login", "POST", { password: "correct-horse" }, "https://evil.example"),
+      ctx(),
+    );
+    expect(response.status).toBe(403);
   });
 
   it("returns 503 when authentication is blocked", async () => {
